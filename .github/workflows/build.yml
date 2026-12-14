@@ -1,0 +1,108 @@
+name: Build & Release PikaDJ APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_release:
+    name: Build PikaDJ Web & Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Dependencies & Build Web Bundle
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          mkdir -p android/app/src/main/assets/public
+          cp -r dist/* android/app/src/main/assets/public/
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Restore Persistent Debug Keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: pikadj-persistent-debug-keystore-v1
+
+      - name: Generate Signing Keystore If Needed
+        run: |
+          mkdir -p ~/.android
+          if [[ ! -f ~/.android/debug.keystore ]]; then
+            keytool -genkey -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=PikaDJ Release,O=PikaDJ,C=US"
+          fi
+
+      - name: Build Signed Release APK
+        id: build_apk
+        working-directory: android
+        run: |
+          VERSION_NAME="1.0.${{ github.run_number }}"
+          VERSION_CODE=$((1000 + ${{ github.run_number }}))
+          gradle assembleRelease \
+            -PreleaseVersionName="$VERSION_NAME" \
+            -PreleaseVersionCode="$VERSION_CODE" \
+            --no-daemon --console=plain
+          APK_PATH=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          cp "$APK_PATH" "../pikadj-${VERSION_NAME}.apk"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_file=pikadj-${VERSION_NAME}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pikadj-${{ steps.build_apk.outputs.version_name }}
+          path: ${{ steps.build_apk.outputs.apk_file }}
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION_NAME="${{ steps.build_apk.outputs.version_name }}"
+          TAG="v${VERSION_NAME}"
+          APK_FILE="${{ steps.build_apk.outputs.apk_file }}"
+          TITLE="PikaDJ ${TAG}"
+          NOTES="Automated PikaDJ Android APK & Web release ${TAG} (commit \`${GITHUB_SHA::7}\`).\n\n### Highlights\n- PikaMusic Liquid Glass UI & AppleTokens design system\n- InnerTube streaming with 256 KiB chunked Range proxy\n- Dual-Deck Web Audio DJ mixer (3-Band EQ, Filter Sweep, Reverb/Delay FX, Tape Stop)\n- NAUX-style Hook-First drops, Language & Energy Party Builder, and Party TV visualizer"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
+            gh release upload "$TAG" "$APK_FILE" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$APK_FILE" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES"
+          fi
