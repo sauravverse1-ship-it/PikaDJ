@@ -143,7 +143,7 @@ private class AnimeFrameShape(
  * **PIKA DJ — ANIME PREMIUM EDITION** (Collector's Japanese Editorial Player).
  * - Crystal-clear ~58% cinematic hero artwork + live Canvas video (zero muddy dots on focal art)
  * - Floating sakura/starlight bokeh particles + diagonal prism light beams
- * - Bilingual `PIKADJ ◆ 再生中` pill, vertical Japanese obi margin stamp, sleek diamond status badge
+ * - Crisp `PIKADJ ◆ ON AIR` pill, vertical edition margin stamp, sleek diamond status badge
  * - Razor-thin double-hairline slanted sash + subtle edge-only screentone fade
  * - High-contrast editorial display title with accent-tinted offset shadow & `ARTIST ◆` rule
  * - Sleek cinema-reel seek bar + counter-rotating celestial Hero Play button
@@ -427,7 +427,7 @@ fun PikaComicPlayer(
                     }
                 }
 
-                // Authentic Manga vertical narration speech box on upper-left of artwork
+                // Authentic Manga vertical narration box on upper-left of artwork (clean English)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -436,12 +436,12 @@ fun PikaComicPlayer(
                         .graphicsLayer { rotationZ = -2f + (liveGlow - 0.7f) * 1.4f }
                         .background(palette.paper.copy(alpha = 0.94f), RoundedCornerShape(3.dp))
                         .border(1.8.dp, palette.deepInk, RoundedCornerShape(3.dp))
-                        .padding(horizontal = 5.dp, vertical = 7.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = if (isPlaying) "音\n楽\n中" else "停\n止",
-                        fontSize = 9.sp,
-                        lineHeight = 11.sp,
+                        text = if (isPlaying) "L\nI\nV\nE" else "O\nF\nF",
+                        fontSize = 8.5.sp,
+                        lineHeight = 10.sp,
                         fontWeight = FontWeight.Black,
                         color = palette.deepInk,
                     )
@@ -460,7 +460,7 @@ fun PikaComicPlayer(
                         )
                 )
 
-                // Top Editorial Overlay Bar: [⌄]  [PIKADJ ◆ LIVE / 再生中]  [⋯]
+                // Top Editorial Overlay Bar: [⌄]  [PIKADJ ◆ LIVE]  [⋯]
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -527,11 +527,11 @@ fun PikaComicPlayer(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = if (isPlaying) "再生中" else "一時停止",
-                                    fontSize = 8.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    text = if (isPlaying) "ON AIR" else "PAUSED",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Black,
                                     letterSpacing = 1.2.sp,
-                                    color = palette.paper.copy(alpha = 0.82f),
+                                    color = palette.paper.copy(alpha = 0.85f),
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(
@@ -773,7 +773,7 @@ fun PikaComicPlayer(
                                 icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = "Favourite",
                                 onClick = {
-                                    if (!isLiked) fireBanner("SAVED ◆ お気に入り")
+                                    if (!isLiked) fireBanner("SAVED ◆ FAVORITES")
                                     playerConnection.toggleLike()
                                 },
                                 size = 44.dp,
@@ -848,7 +848,7 @@ fun PikaComicPlayer(
                         pauseIcon = Icons.Rounded.Pause,
                         bpm = djState.deckA.bpm.takeIf { it > 40f },
                         onClick = {
-                            fireBanner(if (isPlaying) "PAUSE ‖ 一時停止" else "PLAY ▶ 再生")
+                            fireBanner(if (isPlaying) "PAUSE ‖ HOLD" else "PLAY ▶ LIVE")
                             playerConnection.player.togglePlayPause()
                         },
                     )
@@ -917,7 +917,7 @@ fun PikaComicPlayer(
                             AnimeDockAction(
                                 icon = Icons.Rounded.Lyrics,
                                 label = "Lyrics",
-                                jpSub = "歌詞",
+                                subLabel = "TEXT",
                                 accent = heroTint,
                                 modifier = Modifier.weight(1f),
                                 onClick = onOpenLyrics,
@@ -926,7 +926,7 @@ fun PikaComicPlayer(
                             AnimeDockAction(
                                 icon = Icons.AutoMirrored.Rounded.QueueMusic,
                                 label = "Queue",
-                                jpSub = "順番",
+                                subLabel = "NEXT",
                                 accent = heroTint,
                                 modifier = Modifier.weight(1f),
                                 onClick = onOpenQueue,
@@ -935,7 +935,7 @@ fun PikaComicPlayer(
                             AnimeDockAction(
                                 icon = Icons.Rounded.Tune,
                                 label = "DJ",
-                                jpSub = "混合",
+                                subLabel = "MIX",
                                 accent = heroTint,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
@@ -947,7 +947,7 @@ fun PikaComicPlayer(
                             AnimeDockAction(
                                 icon = Icons.Rounded.AutoAwesome,
                                 label = if (activeEffect != AudioEffectStyle.NONE) activeEffect.title.take(5) else "FX",
-                                jpSub = "効果",
+                                subLabel = if (activeEffect != AudioEffectStyle.NONE) "ON" else "DSP",
                                 accent = heroTint,
                                 active = activeEffect != AudioEffectStyle.NONE,
                                 modifier = Modifier.weight(1f),
@@ -957,7 +957,7 @@ fun PikaComicPlayer(
                             AnimeDockAction(
                                 icon = Icons.Rounded.Equalizer,
                                 label = "Sound",
-                                jpSub = "音質",
+                                subLabel = "EQ",
                                 accent = heroTint,
                                 modifier = Modifier.weight(1f),
                                 onClick = {
@@ -971,9 +971,9 @@ fun PikaComicPlayer(
             }
         }
 
-        // Crisp vertical Japanese Obi margin stamp
+        // Crisp vertical English edition margin stamp
         Text(
-            text = "SIDE A  •  ピカDJ  •  PREMIUM",
+            text = "SIDE A  •  PIKADJ  •  PREMIUM",
             fontFamily = PikaComicTokens.BodyFont,
             fontWeight = FontWeight.Bold,
             fontSize = 7.sp,
@@ -1063,7 +1063,7 @@ private fun AnimeDockDivider() {
 private fun AnimeDockAction(
     icon: ImageVector,
     label: String,
-    jpSub: String,
+    subLabel: String,
     accent: Color,
     modifier: Modifier = Modifier,
     active: Boolean = false,
@@ -1109,10 +1109,12 @@ private fun AnimeDockAction(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = jpSub,
-            fontSize = 7.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (active) palette.paper.copy(alpha = 0.85f) else palette.inkGrey.copy(alpha = 0.72f),
+            text = subLabel,
+            fontFamily = PikaComicTokens.BodyFont,
+            fontSize = 6.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.8.sp,
+            color = if (active) palette.paper.copy(alpha = 0.88f) else palette.inkGrey.copy(alpha = 0.68f),
             maxLines = 1,
         )
     }
