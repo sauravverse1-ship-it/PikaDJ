@@ -1375,6 +1375,25 @@ internal fun AppRootContent(
                 // Queue actions share one entry point, so host the conflict prompt here.
                 QueueConflictDialog(playerConnection = playerConnection)
 
+                // Show automatic in-app update popup when a newer PikaDJ release is available.
+                val pendingUpdate by com.nexamusic.music.core.updater.UpdatePopupState.availableUpdate.collectAsStateWithLifecycle()
+                pendingUpdate?.let { update ->
+                    com.nexamusic.music.core.updater.UpdateAvailablePopupDialog(
+                        update = update,
+                        onUpdateNow = {
+                            com.nexamusic.music.core.updater.UpdatePopupState.dismiss()
+                            com.nexamusic.music.core.updater.enqueueUpdateDownload(activity, update)
+                            navController.navigate("update") { launchSingleTop = true }
+                        },
+                        onLater = {
+                            com.nexamusic.music.core.updater.UpdatePopupState.dismiss()
+                        },
+                        onSkipVersion = {
+                            com.nexamusic.music.core.updater.UpdatePopupState.skipVersion(update.version)
+                        },
+                    )
+                }
+
                 // Player design and Lyrics style open as full-screen page sheets from anywhere.
                 com.nexamusic.music.ui.screens.settings.SettingsSheetHost(navController)
                 QueueReplacedUndoSnackbar(

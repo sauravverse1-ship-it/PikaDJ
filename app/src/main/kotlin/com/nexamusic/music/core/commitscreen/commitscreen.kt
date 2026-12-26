@@ -108,8 +108,15 @@ fun CommitScreen(
         hasError = false
         coroutineScope.launch(Dispatchers.IO) {
             try {
-                val url = URL("https://api.github.com/repos/sauravverse1-ship-it/PikaMusic/commits?branch=main&per_page=50")
-                val json = url.openStream().bufferedReader().use { it.readText() }
+                val url = URL("https://api.github.com/repos/sauravverse1-ship-it/PikaDJ/commits?branch=main&per_page=50")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    setRequestProperty("User-Agent", "PikaDJ-Commits")
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    connectTimeout = 15_000
+                    readTimeout = 15_000
+                }
+                val json = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
                 val array = JSONArray(json)
                 val outputFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 

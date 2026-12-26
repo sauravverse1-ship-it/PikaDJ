@@ -128,6 +128,15 @@ jobs:
           - **Standard APK:** \`${APK_FILE}\` — Package \`com.pikadj.music\`
           - **Origin Island Version APK:** \`${OI_APK}\` — Package \`com.netease.cloudmusic\` (for **OriginOS Island** live-activity support)
 
+          ### 🆕 Pika Comic — Universal Edition Theme
+          - 📰 Exclusive **Pika Comic — Universal Edition** theme inside **Settings → Appearance → Themes** (`SPECIAL EDITION` card, Live Preview modal & instant toggle)
+          - 🎨 Full comic-book transformation: warm ivory paper surfaces, bold ink outlines, halftone textures, Pop Red / Midnight Blue framing, custom comic player & mini-player, and film-strip seek bar
+
+          ### 🔄 In-App Updater & Update Popup
+          - 🔔 **Automatic Update Popup** — When a newer **PikaDJ** release is published on GitHub, an in-app popup shows the new version, changelog highlights, APK size, **Update Now**, **Later**, and **Skip this version**
+          - 🏝️ **Package-Aware Downloads** — Automatically downloads the matching APK for your installed build (**Standard** `com.pikadj.music` vs **Origin Island** `com.netease.cloudmusic`)
+          - 📡 Switched all updater, changelog & commit endpoints to **`sauravverse1-ship-it/PikaDJ`** with auto-check & notifications enabled by default
+
           ### ✨ 12 Real-Time Sound Effects (DSP)
           - 🌀 **8D Audio** — 360° rotating binaural surround with adjustable rotation speed slider
           - 🌙 **Slowed + Reverb** — 0.85× dreamy tempo & lush stereo hall reverb

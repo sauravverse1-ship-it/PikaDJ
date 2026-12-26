@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.nexamusic.music.R
 import com.nexamusic.music.constants.EnableHighRefreshRateKey
 import com.nexamusic.music.core.UpdateNotificationHelper
+import com.nexamusic.music.core.updater.NexaMusicUpdateStatus
+import com.nexamusic.music.core.updater.UpdatePopupState
 import com.nexamusic.music.core.updater.checkForUpdate
 import com.nexamusic.music.core.updater.getAutoUpdateCheckSetting
 import com.nexamusic.music.core.updater.getLastNotifiedUpdateTag
@@ -46,15 +48,30 @@ fun AppStartupEffects(activity: android.app.Activity, playerConnection: PlayerCo
         delay(2000L.milliseconds)
         checkForUpdate(
             context = context,
-            onSuccess = { latestVersion, isAvailable, _, _, _, _, _, _ ->
+            onSuccess = { latestVersion, isAvailable, changelog, size, date, description, imageUrl, apkUrl ->
                 val currentVersion = BuildConfig.VERSION_NAME
-                Timber.tag("UpdateCheck").d("Startup check success. Latest: $latestVersion, Current: $currentVersion, isAvailable: $isAvailable")
+                Timber.tag("UpdateCheck").d("Startup check success. Latest: $latestVersion, Current: $currentVersion, isAvailable: $isAvailable, apkUrl: $apkUrl")
                 saveUpdateAvailableState(context, isAvailable)
 
-                if (isAvailable && getUpdateNotificationsSetting(context) && getLastNotifiedUpdateTag() != latestVersion) {
-                    saveLastNotifiedUpdateTag(latestVersion)
-                    Timber.tag("UpdateCheck").d("Posting update notification for $latestVersion")
-                    UpdateNotificationHelper.showUpdateNotification(context, latestVersion)
+                if (isAvailable) {
+                    UpdatePopupState.show(
+                        NexaMusicUpdateStatus.Available(
+                            version = latestVersion,
+                            changelog = changelog,
+                            size = size,
+                            releaseDate = date,
+                            description = description,
+                            imageUrl = imageUrl,
+                            apkUrl = apkUrl,
+                        )
+                    )
+                    if (getUpdateNotificationsSetting(context) && getLastNotifiedUpdateTag() != latestVersion) {
+                        saveLastNotifiedUpdateTag(latestVersion)
+                        Timber.tag("UpdateCheck").d("Posting update notification for $latestVersion")
+                        UpdateNotificationHelper.showUpdateNotification(context, latestVersion, apkUrl)
+                    }
+                } else {
+                    UpdatePopupState.clear()
                 }
             },
             onError = {

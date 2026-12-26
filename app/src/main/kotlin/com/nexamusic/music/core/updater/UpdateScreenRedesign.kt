@@ -214,7 +214,7 @@ fun UpdateScreen(navController: NavHostController) {
 
     LaunchedEffect(Unit) {
         DownloadNotificationManager.initialize(context)
-        if (autoUpdateCheckEnabled) triggerUpdateCheck()
+        triggerUpdateCheck()
     }
 
     // Use the app's resolved theme (including its Appearance override) for
@@ -975,12 +975,11 @@ private fun EmptyUpdateState(
     }
 }
 
-private fun enqueueUpdateDownload(
+internal fun enqueueUpdateDownload(
     context: Context,
     release: NexaMusicUpdateStatus.Available
 ) {
-    val url = release.apkUrl
-        ?: "https://github.com/sauravverse1-ship-it/PikaMusic/releases/download/${release.version}/nexamusic-${release.version}.apk"
+    val url = release.apkUrl ?: fallbackApkUrl(release.version)
     val request = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
         .setInputData(
             workDataOf(

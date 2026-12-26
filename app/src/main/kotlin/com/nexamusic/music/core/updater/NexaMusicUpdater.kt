@@ -77,11 +77,15 @@ import com.nexamusic.music.core.updater.downloadmanager.UpdateDownloadWorker
 import com.nexamusic.music.core.updater.downloadmanager.DownloadNotificationManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -337,7 +341,7 @@ private fun UpdateScreenLegacy(navController: NavHostController) {
                                                 ContextCompat.startActivity(context, installIntent, null)
                                             }
                                         } else {
-                                            val urlToDownload = currentStatus.apkUrl ?: "https://github.com/sauravverse1-ship-it/PikaMusic/releases/download/${currentStatus.version}/nexamusic-${currentStatus.version}.apk"
+                                            val urlToDownload = currentStatus.apkUrl ?: fallbackApkUrl(currentStatus.version)
                                             val downloadRequest = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
                                                 .setInputData(workDataOf("apk_url" to urlToDownload, "version" to currentStatus.version, "file_size" to currentStatus.size))
                                                 .addTag("update_download")
@@ -583,6 +587,81 @@ fun saveLastAutoDownloadedTag(tag: String) {
 
 private fun updatePrefs(): MMKV = MMKV.mmkvWithID(PREFS_NAME)
 
+const val PIKADJ_GITHUB_REPO = "sauravverse1-ship-it/PikaDJ"
+const val PIKADJ_ORIGIN_ISLAND_APP_ID = "com.netease.cloudmusic"
+const val KEY_DISMISSED_UPDATE_TAG = "dismissed_update_popup_tag"
+
+fun isOriginIslandBuild(): Boolean =
+    BuildConfig.APPLICATION_ID == PIKADJ_ORIGIN_ISLAND_APP_ID
+
+internal fun isMatchingApkAsset(assetName: String): Boolean {
+    if (!assetName.endsWith(".apk", ignoreCase = true)) return false
+    val isOriginIslandAsset = assetName.contains("origin-island", ignoreCase = true)
+    if (isOriginIslandAsset != isOriginIslandBuild()) return false
+    val isArm32Build = BuildConfig.ARCHITECTURE == "arm32"
+    val isArm32Asset = assetName.contains("arm32", ignoreCase = true)
+    return isArm32Asset == isArm32Build
+}
+
+fun fallbackApkUrl(version: String): String {
+    val cleanTag = if (version.startsWith("v", ignoreCase = true)) version else "v$version"
+    val verNoPrefix = cleanTag.removePrefix("v").removePrefix("V")
+    val fileName = if (isOriginIslandBuild()) {
+        "pikadj-$verNoPrefix-origin-island.apk"
+    } else {
+        "pikadj-$verNoPrefix.apk"
+    }
+    return "https://github.com/$PIKADJ_GITHUB_REPO/releases/download/$cleanTag/$fileName"
+}
+
+private fun openGitHubConnection(urlString: String, accept: String = "application/vnd.github+json"): HttpURLConnection =
+    (URL(urlString).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 15_000
+        readTimeout = 15_000
+        instanceFollowRedirects = true
+        setRequestProperty("User-Agent", "PikaDJ-Updater/${BuildConfig.VERSION_NAME}")
+        setRequestProperty("Accept", accept)
+    }
+
+fun getDismissedUpdateTag(): String =
+    updatePrefs().decodeString(KEY_DISMISSED_UPDATE_TAG, "") ?: ""
+
+fun saveDismissedUpdateTag(tag: String) {
+    updatePrefs().encode(KEY_DISMISSED_UPDATE_TAG, tag)
+}
+
+/** Holds the active in-app update popup prompt shown at the app root. */
+object UpdatePopupState {
+    private val _availableUpdate = MutableStateFlow<NexaMusicUpdateStatus.Available?>(null)
+    val availableUpdate: StateFlow<NexaMusicUpdateStatus.Available?> = _availableUpdate.asStateFlow()
+
+    @Volatile
+    private var dismissedInSessionTag: String? = null
+
+    fun show(update: NexaMusicUpdateStatus.Available, force: Boolean = false) {
+        if (!force && (dismissedInSessionTag == update.version || getDismissedUpdateTag() == update.version)) {
+            return
+        }
+        _availableUpdate.value = update
+    }
+
+    fun dismiss() {
+        dismissedInSessionTag = _availableUpdate.value?.version
+        _availableUpdate.value = null
+    }
+
+    fun skipVersion(tag: String) {
+        saveDismissedUpdateTag(tag)
+        dismissedInSessionTag = tag
+        _availableUpdate.value = null
+    }
+
+    fun clear() {
+        _availableUpdate.value = null
+    }
+}
+
 fun getUpdateAvailableState(context: Context): Boolean =
     !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_UPDATE_AVAILABLE, false)
 
@@ -591,7 +670,7 @@ fun saveUpdateAvailableState(context: Context, available: Boolean) {
 }
 
 fun getAutoUpdateCheckSetting(context: Context): Boolean =
-    !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_AUTO_UPDATE_CHECK, false)
+    !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_AUTO_UPDATE_CHECK, true)
 
 private const val AUTO_UPDATE_CHECK_WORK = "nexamusic_automatic_update_check"
 private const val AUTO_UPDATE_CHECK_NOW_WORK = "nexamusic_automatic_update_check_now"
@@ -648,7 +727,7 @@ fun saveAutoUpdateCheckSetting(context: Context, enabled: Boolean) {
 const val KEY_UPDATE_NOTIFICATIONS = "update_notifications"
 
 fun getUpdateNotificationsSetting(context: Context): Boolean =
-    !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_UPDATE_NOTIFICATIONS, false)
+    !AUTOMATIC_UPDATE_ALERTS_PAUSED && updatePrefs().decodeBool(KEY_UPDATE_NOTIFICATIONS, true)
 
 fun saveUpdateNotificationsSetting(context: Context, enabled: Boolean) {
     updatePrefs().encode(KEY_UPDATE_NOTIFICATIONS, enabled)
@@ -732,14 +811,16 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
 
 // Returns the nightly artifact size for display, or empty when unavailable.
 private fun fetchNightlyArtifactSize(runId: Long): String = try {
-    val artifactsUrl =
-        URL("https://api.github.com/repos/sauravverse1-ship-it/PikaMusic/actions/runs/$runId/artifacts")
-    val artifacts = JSONObject(artifactsUrl.openStream().bufferedReader().use { it.readText() })
-        .optJSONArray("artifacts")
+    val connection = openGitHubConnection(
+        "https://api.github.com/repos/$PIKADJ_GITHUB_REPO/actions/runs/$runId/artifacts"
+    )
+    val text = connection.inputStream.bufferedReader().use { it.readText() }
+    connection.disconnect()
+    val artifacts = JSONObject(text).optJSONArray("artifacts")
     val bytes = artifacts?.let { artifactArray ->
         (0 until artifactArray.length())
             .map { artifactArray.getJSONObject(it) }
-            .firstOrNull { it.optString("name") == "nexamusic-gms-beta" }
+            .firstOrNull { it.optString("name").contains("pikadj", ignoreCase = true) || it.optString("name") == "nexamusic-gms-beta" }
             ?.optLong("size_in_bytes")
     } ?: 0L
     if (bytes > 0) String.format("%.1f", bytes / (1024.0 * 1024.0)) else ""
@@ -756,8 +837,16 @@ suspend fun checkForUpdate(
 ) {
     withContext(Dispatchers.IO) {
         try {
-            val url = URL("https://api.github.com/repos/sauravverse1-ship-it/PikaMusic/releases")
-            val json = url.openStream().bufferedReader().use { it.readText() }
+            val releasesConn = openGitHubConnection("https://api.github.com/repos/$PIKADJ_GITHUB_REPO/releases")
+            val responseCode = releasesConn.responseCode
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                releasesConn.disconnect()
+                Timber.tag("UpdateCheck").e("GitHub releases API returned HTTP $responseCode")
+                withContext(Dispatchers.Main) { onError() }
+                return@withContext
+            }
+            val json = releasesConn.inputStream.bufferedReader().use { it.readText() }
+            releasesConn.disconnect()
             val releases = JSONArray(json)
             
             val currentVersion = BuildConfig.VERSION_NAME
@@ -768,20 +857,25 @@ suspend fun checkForUpdate(
 
             if (betaEnabled) {
                 try {
-                    val nightlyUrl = URL("https://api.github.com/repos/sauravverse1-ship-it/PikaMusic/actions/workflows/nightly.yml/runs?status=success&per_page=1")
-                    val nightlyJson = nightlyUrl.openStream().bufferedReader().use { it.readText() }
-                    val nightlyData = JSONObject(nightlyJson)
-                    val runs = nightlyData.optJSONArray("workflow_runs")
-                    if (runs != null && runs.length() > 0) {
-                        val firstRun = runs.getJSONObject(0)
-                        val runNumber = firstRun.getInt("run_number")
+                    val nightlyConn = openGitHubConnection(
+                        "https://api.github.com/repos/$PIKADJ_GITHUB_REPO/actions/workflows/nightly.yml/runs?status=success&per_page=1"
+                    )
+                    if (nightlyConn.responseCode == HttpURLConnection.HTTP_OK) {
+                        val nightlyJson = nightlyConn.inputStream.bufferedReader().use { it.readText() }
+                        val nightlyData = JSONObject(nightlyJson)
+                        val runs = nightlyData.optJSONArray("workflow_runs")
+                        if (runs != null && runs.length() > 0) {
+                            val firstRun = runs.getJSONObject(0)
+                            val runNumber = firstRun.getInt("run_number")
 
-                        // Stable and local builds embed 0 and are never offered nightlies.
-                        if (BuildConfig.NIGHTLY_RUN > 0 && runNumber > BuildConfig.NIGHTLY_RUN) {
-                            isNightlyUpdate = true
-                            nightlyRunObject = firstRun
+                            // Stable and local builds embed 0 and are never offered nightlies.
+                            if (BuildConfig.NIGHTLY_RUN > 0 && runNumber > BuildConfig.NIGHTLY_RUN) {
+                                isNightlyUpdate = true
+                                nightlyRunObject = firstRun
+                            }
                         }
                     }
+                    nightlyConn.disconnect()
                 } catch (e: Exception) {
                     Timber.tag("UpdateCheck").e(e, "Error checking nightly updates: ${e.message}")
                 }
@@ -800,7 +894,7 @@ suspend fun checkForUpdate(
                 changelogList.add(ChangelogSection(context.getString(R.string.changelog), listOf(subjectLine)))
                 
                 val formattedReleaseDate = formatGitHubDate(runUpdatedAt)
-                val apkDownloadUrl = "https://nightly.link/sauravverse1-ship-it/PikaMusic/workflows/nightly.yml/main/nexamusic-gms-beta.zip"
+                val apkDownloadUrl = "https://nightly.link/$PIKADJ_GITHUB_REPO/workflows/nightly.yml/main/pikadj-gms-beta.zip"
                 val apkSize = fetchNightlyArtifactSize(nightlyRunObject.getLong("id"))
 
                 withContext(Dispatchers.Main) {
@@ -814,6 +908,7 @@ suspend fun checkForUpdate(
 
             for (i in 0 until releases.length()) {
                 val release = releases.getJSONObject(i)
+                if (release.optBoolean("draft", false)) continue
                 val tagName = release.getString("tag_name")
                 val isPreRelease = release.optBoolean("prerelease", false)
 
@@ -847,9 +942,17 @@ suspend fun checkForUpdate(
                     var description: String? = null
                     var imageUrl: String? = null
                     try {
-                        val changelogUrl =
-                            URL("https://github.com/sauravverse1-ship-it/PikaMusic/releases/download/$tagWithPrefix/changelog.json")
-                        val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
+                        val changelogConn = openGitHubConnection(
+                            "https://github.com/$PIKADJ_GITHUB_REPO/releases/download/$tagWithPrefix/changelog.json",
+                            accept = "application/json"
+                        )
+                        val code = changelogConn.responseCode
+                        if (code != HttpURLConnection.HTTP_OK) {
+                            changelogConn.disconnect()
+                            throw IllegalStateException("changelog.json missing ($code)")
+                        }
+                        val changelogJson = changelogConn.inputStream.bufferedReader().use { it.readText() }
+                        changelogConn.disconnect()
                         val changelogData = JSONObject(changelogJson)
 
                         description = changelogData.optString("description").takeIf { it.isNotEmpty() }
@@ -882,10 +985,11 @@ suspend fun checkForUpdate(
                     for (j in 0 until assets.length()) {
                         val asset = assets.getJSONObject(j)
                         val assetName = asset.getString("name")
-                        if (assetName.endsWith(".apk") && assetName.contains("arm32") == (BuildConfig.ARCHITECTURE == "arm32")) {
+                        if (isMatchingApkAsset(assetName)) {
                             val apkSizeInBytes = asset.getLong("size")
                             apkSizeInMB = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
                             apkDownloadUrl = asset.getString("browser_download_url")
+                            Timber.tag("UpdateCheck").d("Matched asset $assetName for ${BuildConfig.APPLICATION_ID}")
                             break
                         }
                     }
@@ -895,6 +999,8 @@ suspend fun checkForUpdate(
                             onSuccess(displayTag, true, changelogList, apkSizeInMB, formattedReleaseDate, description, imageUrl, apkDownloadUrl)
                         }
                         return@withContext
+                    } else {
+                        Timber.tag("UpdateCheck").w("No matching APK asset found in $targetTagName for ${BuildConfig.APPLICATION_ID}")
                     }
                 }
             }

@@ -33,8 +33,10 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             require(url.protocol.equals("https", ignoreCase = true)) { "APK URL must be https" }
             val connection = url.openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("User-Agent", "PikaDJ-Updater")
             connection.connectTimeout = 15000
-            connection.readTimeout = 15000
+            connection.readTimeout = 30000
             connection.connect()
 
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
@@ -45,7 +47,7 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                 return@withContext Result.failure()
             }
 
-            val fileLength = connection.contentLength
+            val fileLength = connection.contentLengthLong
             val downloadDir = File(
                 context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
                 "nexamusic_updates"
