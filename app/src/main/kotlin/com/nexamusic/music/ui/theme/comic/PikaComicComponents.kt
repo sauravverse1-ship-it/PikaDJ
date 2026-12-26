@@ -1,7 +1,12 @@
 package com.nexamusic.music.ui.theme.comic
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -32,8 +37,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,11 +65,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -90,22 +91,20 @@ fun Modifier.comicHalftoneBackground(
     if (!gradientDensity) {
         val tileW = spacing.roundToInt().coerceAtLeast(6)
         val tileH = (spacing * 2f).roundToInt().coerceAtLeast(12)
-        val bitmap = android.graphics.Bitmap.createBitmap(tileW, tileH, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        val bitmap = Bitmap.createBitmap(tileW, tileH, Bitmap.Config.ARGB_8888)
+        val canvas = AndroidCanvas(bitmap)
+        val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
             color = dotColor.toArgb()
-            style = android.graphics.Paint.Style.FILL
+            style = AndroidPaint.Style.FILL
         }
         canvas.drawCircle(tileW * 0.25f, tileH * 0.25f, baseRadius, paint)
         canvas.drawCircle(tileW * 0.75f, tileH * 0.75f, baseRadius, paint)
-        val shader = ImageShader(bitmap.asImageBitmap(), TileMode.Repeated, TileMode.Repeated)
-        val brush = ShaderBrush(shader)
+        val brush = ShaderBrush(ImageShader(bitmap.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
         onDrawBehind {
             drawRect(brush = brush)
         }
     } else {
-        // Pre-compute gradient-density dots once per size change (zero allocations per frame)
-        val step = spacing.coerceAtLeast(12f)
+        val step = spacing.coerceAtLeast(11f)
         val cols = (size.width / step).toInt() + 2
         val rows = (size.height / step).toInt() + 2
         val dotPositions = ArrayList<Float>(rows * cols * 3)
@@ -113,7 +112,7 @@ fun Modifier.comicHalftoneBackground(
         for (r in 0 until rows) {
             val y = r * step
             val rowShift = if (r % 2 == 0) 0f else step * 0.5f
-            val densityFactor = (y * invH).coerceIn(0.25f, 1.15f)
+            val densityFactor = (y * invH).coerceIn(0.22f, 1.15f)
             val radius = baseRadius * densityFactor
             for (c in 0 until cols) {
                 dotPositions.add(c * step + rowShift)
@@ -135,60 +134,277 @@ fun Modifier.comicHalftoneBackground(
     }
 }
 
-/** Crisp comic paper surface with hand-drawn black ink outline & offset drop shadow. */
+/**
+ * Editorial comic paper surface governed by [LocalComicConfig] & [LocalPikaComicPalette].
+ * Combines warm stock, subtle paper grain, halftone dots, crisp ink border, and offset shadow.
+ */
 @Composable
 fun ComicPaperSurface(
     modifier: Modifier = Modifier,
-    backgroundColor: Color = PikaComicTokens.WarmIvory,
-    borderColor: Color = PikaComicTokens.DeepBlack,
-    shadowOffset: Dp = 4.dp,
-    borderWidth: Dp = 2.5.dp,
-    cornerRadius: Dp = 8.dp,
-    halftoneAlpha: Float = 0.06f,
+    backgroundColor: Color? = null,
+    borderColor: Color? = null,
+    shadowOffset: Dp? = null,
+    borderWidth: Dp? = null,
+    cornerRadius: Dp? = null,
+    halftoneAlpha: Float? = null,
+    showRegistrationTicks: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+
+    val resolvedBg = backgroundColor ?: palette.paper
+    val resolvedBorder = borderColor ?: palette.deepInk
+    val resolvedStroke = borderWidth ?: config.inkThicknessDp.dp
+    val resolvedShadow = shadowOffset ?: (config.shadowIntensity * 4.5f).dp
+    val cut = (1f - config.borderIrregularity * 0.45f).coerceIn(0.45f, 1f)
+    val resolvedRadius = cornerRadius ?: (9f * cut).dp
+    val shape = RoundedCornerShape(resolvedRadius)
+    val htAlpha = (halftoneAlpha ?: (0.055f * config.textureIntensity * (0.5f + config.halftoneDensity))).coerceIn(0f, 0.16f)
+    val grainAlpha = (0.045f * config.paperGrainIntensity * config.textureIntensity).coerceIn(0f, 0.12f)
+    val spacingDp = (13f - config.halftoneDensity * 5f).coerceIn(7f, 13f).dp
+
     Box(modifier = modifier) {
-        if (shadowOffset > 0.dp) {
+        if (resolvedShadow > 0.2.dp) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .offset(x = shadowOffset, y = shadowOffset)
+                    .offset(x = resolvedShadow, y = resolvedShadow)
                     .clip(shape)
-                    .background(PikaComicTokens.DeepBlack)
+                    .background(resolvedBorder)
             )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(backgroundColor)
-                .comicHalftoneBackground(
-                    dotColor = borderColor.copy(alpha = halftoneAlpha),
-                    spacingDp = 9.dp,
-                    dotRadiusDp = 1.2.dp,
+                .background(resolvedBg)
+                .comicPaperGrain(inkColor = palette.ink, intensity = grainAlpha)
+                .then(
+                    if (htAlpha > 0.004f) {
+                        Modifier.comicHalftoneBackground(
+                            dotColor = palette.ink.copy(alpha = htAlpha),
+                            spacingDp = spacingDp,
+                            dotRadiusDp = 1.05.dp,
+                        )
+                    } else Modifier
                 )
-                .border(borderWidth, borderColor, shape),
+                .then(
+                    if (showRegistrationTicks && config.decorationsVisible) {
+                        Modifier.comicRegistrationTicks(color = resolvedBorder.copy(alpha = 0.42f))
+                    } else Modifier
+                )
+                .border(resolvedStroke, resolvedBorder, shape),
             content = content,
         )
     }
 }
 
-/** Tilted black rectangular editorial banner (e.g. `STARRING`, `SPECIAL EDITION`, `NOW PLAYING`). */
+/** Custom illustrated ink-stamp Toggle Switch — replaces generic Material/iOS toggles app-wide. */
+@Composable
+fun ComicSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+    val animate = config.animationMode != ComicAnimationMode.OFF
+
+    val trackColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> palette.paperGrey.copy(alpha = 0.6f)
+            checked -> palette.red
+            else -> palette.cream
+        },
+        animationSpec = if (animate) tween(160) else tween(0),
+        label = "comicSwitchTrack",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 22.dp else 3.dp,
+        animationSpec = if (animate) spring(dampingRatio = 0.62f, stiffness = 520f) else tween(0),
+        label = "comicSwitchThumb",
+    )
+    val borderW = (config.inkThicknessDp * 0.9f).coerceIn(1.5f, 2.6f).dp
+    val trackShape = RoundedCornerShape((7f * (1f - config.borderIrregularity * 0.3f)).dp)
+    val thumbShape = RoundedCornerShape((5f * (1f - config.borderIrregularity * 0.3f)).dp)
+
+    Box(
+        modifier = modifier
+            .width(48.dp)
+            .height(28.dp)
+            .clip(trackShape)
+            .background(trackColor)
+            .border(borderW, if (enabled) palette.deepInk else palette.inkGrey, trackShape)
+            .then(
+                if (onCheckedChange != null && enabled) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onCheckedChange(!checked) },
+                    )
+                } else Modifier
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        // Subtle editorial tick marker on the inactive side
+        Box(
+            modifier = Modifier
+                .align(if (checked) Alignment.CenterStart else Alignment.CenterEnd)
+                .padding(horizontal = 7.dp)
+                .size(width = 2.dp, height = 8.dp)
+                .background(if (checked) palette.paper.copy(alpha = 0.85f) else palette.ink.copy(alpha = 0.35f))
+        )
+        // Crisp ink-stamped square thumb
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(22.dp)
+                .clip(thumbShape)
+                .background(palette.paper)
+                .border(borderW, if (enabled) palette.deepInk else palette.inkGrey, thumbShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (checked) palette.red else palette.ink.copy(alpha = 0.4f))
+            )
+        }
+    }
+}
+
+/** Custom editorial ink Slider — thin ruled track, crisp ivory thumb with red center dot. */
+@Composable
+fun ComicSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-5f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+
+    fun quantize(frac: Float): Float {
+        val raw = valueRange.start + frac.coerceIn(0f, 1f) * span
+        if (steps <= 0) return raw
+        val stepSize = span / (steps + 1)
+        return (Math.round((raw - valueRange.start) / stepSize) * stepSize + valueRange.start)
+            .coerceIn(valueRange.start, valueRange.endInclusive)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .then(
+                if (enabled) {
+                    Modifier
+                        .pointerInput(valueRange, steps) {
+                            detectTapGestures { offset ->
+                                val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                onValueChange(quantize(f))
+                                onValueChangeFinished?.invoke()
+                            }
+                        }
+                        .pointerInput(valueRange, steps) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = { onValueChangeFinished?.invoke() },
+                                onDragCancel = { onValueChangeFinished?.invoke() },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    onValueChange(quantize(f))
+                                },
+                            )
+                        }
+                } else Modifier
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val pad = 10.dp.toPx()
+            val left = pad
+            val right = size.width - pad
+            val w = (right - left).coerceAtLeast(1f)
+            val cy = size.height / 2f
+            val thumbX = left + w * fraction
+            val trackH = 5.dp.toPx()
+            val borderW = (config.inkThicknessDp * 0.85f).coerceIn(1.5f, 2.5f).dp.toPx()
+
+            // Outer ink track rail
+            drawRoundRect(
+                color = palette.deepInk,
+                topLeft = Offset(left - 2.dp.toPx(), cy - trackH * 0.5f - 2.dp.toPx()),
+                size = Size(w + 4.dp.toPx(), trackH + 4.dp.toPx()),
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            )
+            // Unfilled paper-grey inner track
+            drawRoundRect(
+                color = palette.paperGrey,
+                topLeft = Offset(left, cy - trackH * 0.5f),
+                size = Size(w, trackH),
+                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+            )
+            // Filled accent bar
+            if (fraction > 0.01f) {
+                drawRoundRect(
+                    color = if (enabled) palette.red else palette.inkGrey,
+                    topLeft = Offset(left, cy - trackH * 0.5f),
+                    size = Size((thumbX - left).coerceAtLeast(2f), trackH),
+                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                )
+            }
+            // Optional step tick marks
+            if (steps in 1..12) {
+                for (i in 1..steps) {
+                    val tx = left + w * (i.toFloat() / (steps + 1))
+                    drawLine(
+                        color = palette.deepInk.copy(alpha = 0.5f),
+                        start = Offset(tx, cy - 6.dp.toPx()),
+                        end = Offset(tx, cy + 6.dp.toPx()),
+                        strokeWidth = 1.2.dp.toPx(),
+                    )
+                }
+            }
+            // Thumb ink ring + ivory center + red stamp dot
+            val r = 9.dp.toPx()
+            drawCircle(color = palette.deepInk, radius = r + borderW * 0.9f, center = Offset(thumbX, cy))
+            drawCircle(color = palette.paper, radius = r, center = Offset(thumbX, cy))
+            drawCircle(color = if (enabled) palette.red else palette.inkGrey, radius = 3.2.dp.toPx(), center = Offset(thumbX, cy))
+        }
+    }
+}
+
+/** Tilted black rectangular editorial banner (`STARRING`, `SPECIAL EDITION`, `NOW PLAYING`). */
 @Composable
 fun ComicLabel(
     text: String,
     modifier: Modifier = Modifier,
-    rotationDegrees: Float = -2.5f,
-    backgroundColor: Color = PikaComicTokens.DeepBlack,
-    textColor: Color = PikaComicTokens.WarmIvory,
+    rotationDegrees: Float = -2.0f,
+    backgroundColor: Color? = null,
+    textColor: Color? = null,
     dotColor: Color? = null,
 ) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+    val resolvedBg = backgroundColor ?: palette.deepInk
+    val resolvedText = textColor ?: palette.paper
+    val angle = if (config.decorationsVisible) rotationDegrees else 0f
+    val borderW = (config.inkThicknessDp * 0.7f).coerceIn(1.2f, 2f).dp
+
     Row(
         modifier = modifier
-            .rotate(rotationDegrees)
-            .background(backgroundColor, RoundedCornerShape(3.dp))
-            .border(1.5.dp, PikaComicTokens.DeepBlack, RoundedCornerShape(3.dp))
+            .rotate(angle)
+            .background(resolvedBg, RoundedCornerShape(3.dp))
+            .border(borderW, palette.deepInk, RoundedCornerShape(3.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -196,86 +412,95 @@ fun ComicLabel(
         if (dotColor != null) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(dotColor)
             )
         }
         Text(
             text = text.uppercase(),
-            fontFamily = PikaComicTokens.DisplayFont,
+            fontFamily = config.displayFont.toFontFamily(),
             fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic,
             fontSize = 10.sp,
             letterSpacing = 0.8.sp,
-            color = textColor,
+            color = resolvedText,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Large uppercase comic display text with optional subtle offset ink shadow. */
+/** Heavy uppercase display headline with subtle crisp editorial offset shadow. */
 @Composable
 fun ComicDisplayText(
     text: String,
-    modifier: Modifier = Modifier,
     fontSize: Float = 24f,
-    color: Color = PikaComicTokens.InkBlack,
-    shadowColor: Color? = PikaComicTokens.PaperGrey,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
+    shadowColor: Color? = null,
     maxLines: Int = 2,
 ) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+    val resolvedColor = color ?: palette.ink
+    val resolvedShadow = shadowColor ?: palette.paperGrey
+    val disp = config.displayFont.toFontFamily()
+    val shift = (config.shadowIntensity * 2.2f).dp
+
     Box(modifier = modifier) {
-        if (shadowColor != null) {
+        if (shift > 0.3.dp) {
             Text(
                 text = text.uppercase(),
-                fontFamily = PikaComicTokens.DisplayFont,
+                fontFamily = disp,
                 fontWeight = FontWeight.Black,
                 fontSize = fontSize.sp,
-                lineHeight = (fontSize * 1.12f).sp,
+                lineHeight = (fontSize * 1.1f).sp,
                 letterSpacing = (-0.5).sp,
-                color = shadowColor,
+                color = resolvedShadow,
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(x = 2.dp, y = 2.dp),
+                modifier = Modifier.offset(x = shift, y = shift),
             )
         }
         Text(
             text = text.uppercase(),
-            fontFamily = PikaComicTokens.DisplayFont,
+            fontFamily = disp,
             fontWeight = FontWeight.Black,
             fontSize = fontSize.sp,
-            lineHeight = (fontSize * 1.12f).sp,
+            lineHeight = (fontSize * 1.1f).sp,
             letterSpacing = (-0.5).sp,
-            color = color,
+            color = resolvedColor,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** Expressive cursive/editorial text for artist names, subtitles, and metadata. */
+/** Expressive secondary / calligraphic subtitle matching the active Studio font choice. */
 @Composable
 fun ComicScriptText(
     text: String,
-    modifier: Modifier = Modifier,
     fontSize: Float = 18f,
-    color: Color = PikaComicTokens.InkBlack,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
     maxLines: Int = 1,
 ) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
     Text(
         text = text,
-        fontFamily = PikaComicTokens.ScriptFont,
+        fontFamily = config.secondaryFont.toFontFamily(),
         fontWeight = FontWeight.Bold,
-        fontStyle = FontStyle.Italic,
+        fontStyle = config.secondaryFont.defaultStyle(),
         fontSize = fontSize.sp,
-        color = color,
+        color = color ?: palette.ink,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
 }
 
-/** Hand-drawn circular black-outlined ivory button with snappy ink-pop press animation. */
+/** Circular ink-outlined icon button with crisp stamp-press feedback. */
 @Composable
 fun ComicCircularControl(
     icon: ImageVector,
@@ -284,44 +509,56 @@ fun ComicCircularControl(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     iconSize: Dp = 22.dp,
-    backgroundColor: Color = PikaComicTokens.WarmIvory,
-    iconTint: Color = PikaComicTokens.DeepBlack,
-    borderWidth: Dp = 2.2.dp,
-    shadowOffset: Dp = 2.5.dp,
+    backgroundColor: Color? = null,
+    iconTint: Color? = null,
+    borderWidth: Dp? = null,
+    shadowOffset: Dp? = null,
     active: Boolean = false,
 ) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
-        label = "inkPop",
+        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 540f),
+        label = "comicPress",
     )
-    val fill = if (active) PikaComicTokens.PopRed else backgroundColor
-    val tint = if (active) PikaComicTokens.WarmIvory else iconTint
+    val fill = when {
+        backgroundColor != null -> backgroundColor
+        active -> palette.red
+        else -> palette.paper
+    }
+    val tint = when {
+        iconTint != null -> iconTint
+        active -> palette.paper
+        else -> palette.deepInk
+    }
+    val stroke = borderWidth ?: config.inkThicknessDp.coerceIn(1.5f, 3f).dp
+    val shadow = shadowOffset ?: (config.shadowIntensity * 2.5f).dp
 
     Box(
         modifier = modifier
-            .size(size + shadowOffset)
+            .size(size)
             .scale(scale)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (shadowOffset > 0.dp) {
+        if (shadow > 0.2.dp) {
             Box(
                 modifier = Modifier
-                    .size(size)
-                    .offset(x = shadowOffset * 0.6f, y = shadowOffset * 0.6f)
+                    .matchParentSize()
+                    .offset(x = shadow, y = shadow)
                     .clip(CircleShape)
-                    .background(PikaComicTokens.DeepBlack)
+                    .background(palette.deepInk)
             )
         }
         Box(
             modifier = Modifier
-                .size(size)
+                .matchParentSize()
                 .clip(CircleShape)
                 .background(fill)
-                .border(borderWidth, PikaComicTokens.DeepBlack, CircleShape),
+                .border(stroke, palette.deepInk, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -335,9 +572,8 @@ fun ComicCircularControl(
 }
 
 /**
- * Signature **Film-Strip Progress Bar**:
- * Thick black irregular film silhouette, crisp white sprocket perforations top & bottom,
- * grey rail, warm ivory progress indicator, large circular seek thumb & tabular timestamps.
+ * Signature **Film-Strip Seek Bar** — black strip, white perforations,
+ * grey inner track, ivory progress fill, ivory thumb with accent center indicator.
  */
 @Composable
 fun ComicFilmStripSeekBar(
@@ -346,94 +582,83 @@ fun ComicFilmStripSeekBar(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalPikaComicPalette.current
     val safeDuration = durationMs.coerceAtLeast(1L)
-    var isDragging by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+
     val liveFraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-    val displayFraction = if (isDragging) dragFraction else liveFraction
-    val displayPositionMs = if (isDragging) (dragFraction * safeDuration).toLong() else positionMs
+    val displayFraction = if (dragging) dragFraction else liveFraction
+    val displayPositionMs = if (dragging) (dragFraction * safeDuration).toLong() else positionMs
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .height(34.dp)
                 .pointerInput(safeDuration) {
                     detectTapGestures { offset ->
-                        val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        onSeek((frac * safeDuration).toLong())
+                        val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onSeek((f * safeDuration).toLong())
                     }
                 }
                 .pointerInput(safeDuration) {
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
-                            isDragging = true
-                            dragFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        },
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            dragFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            dragging = true
+                            dragFraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         },
                         onDragEnd = {
                             onSeek((dragFraction * safeDuration).toLong())
-                            isDragging = false
+                            dragging = false
                         },
-                        onDragCancel = { isDragging = false },
+                        onDragCancel = { dragging = false },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            dragFraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        },
                     )
                 },
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val stripHeight = 30.dp.toPx()
+                val stripHeight = 24.dp.toPx()
                 val stripTop = (size.height - stripHeight) / 2f
-                val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-
-                // Offset ink shadow
                 drawRoundRect(
-                    color = PikaComicTokens.PaperGrey,
-                    topLeft = Offset(3.dp.toPx(), stripTop + 3.dp.toPx()),
-                    size = Size(size.width, stripHeight),
-                    cornerRadius = corner,
-                )
-
-                // Film-strip black body
-                drawRoundRect(
-                    color = PikaComicTokens.DeepBlack,
+                    color = palette.deepInk,
                     topLeft = Offset(0f, stripTop),
                     size = Size(size.width, stripHeight),
-                    cornerRadius = corner,
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
                 )
 
-                // White rectangular film perforations along top and bottom
-                val holeW = 7.dp.toPx()
-                val holeH = 4.dp.toPx()
-                val holeGap = 13.dp.toPx()
-                var x = 7.dp.toPx()
-                while (x + holeW < size.width - 5.dp.toPx()) {
+                val holeW = 6.dp.toPx()
+                val holeH = 3.2.dp.toPx()
+                val holeGap = 11.dp.toPx()
+                var x = 6.dp.toPx()
+                while (x + holeW < size.width - 4.dp.toPx()) {
                     drawRoundRect(
-                        color = PikaComicTokens.WarmIvory,
-                        topLeft = Offset(x, stripTop + 3.dp.toPx()),
+                        color = palette.paper,
+                        topLeft = Offset(x, stripTop + 2.8.dp.toPx()),
                         size = Size(holeW, holeH),
                         cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
                     )
                     drawRoundRect(
-                        color = PikaComicTokens.WarmIvory,
-                        topLeft = Offset(x, stripTop + stripHeight - 3.dp.toPx() - holeH),
+                        color = palette.paper,
+                        topLeft = Offset(x, stripTop + stripHeight - 2.8.dp.toPx() - holeH),
                         size = Size(holeW, holeH),
                         cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
                     )
                     x += holeGap
                 }
 
-                // Inner progress track
                 val trackLeft = 10.dp.toPx()
                 val trackRight = size.width - 10.dp.toPx()
                 val trackW = (trackRight - trackLeft).coerceAtLeast(1f)
                 val trackY = size.height / 2f
-                val trackH = 6.dp.toPx()
+                val trackH = 5.5.dp.toPx()
 
                 drawLine(
-                    color = PikaComicTokens.InkGrey.copy(alpha = 0.65f),
+                    color = palette.inkGrey.copy(alpha = 0.72f),
                     start = Offset(trackLeft, trackY),
                     end = Offset(trackRight, trackY),
                     strokeWidth = trackH,
@@ -442,33 +667,20 @@ fun ComicFilmStripSeekBar(
 
                 val thumbX = trackLeft + trackW * displayFraction
                 drawLine(
-                    color = PikaComicTokens.WarmIvory,
+                    color = palette.paper,
                     start = Offset(trackLeft, trackY),
                     end = Offset(thumbX, trackY),
                     strokeWidth = trackH,
                     cap = StrokeCap.Round,
                 )
 
-                // Large circular seek thumb
-                val thumbRadius = 11.dp.toPx()
-                drawCircle(
-                    color = PikaComicTokens.DeepBlack,
-                    radius = thumbRadius + 2.5.dp.toPx(),
-                    center = Offset(thumbX, trackY),
-                )
-                drawCircle(
-                    color = PikaComicTokens.WarmIvory,
-                    radius = thumbRadius,
-                    center = Offset(thumbX, trackY),
-                )
-                drawCircle(
-                    color = PikaComicTokens.PopRed,
-                    radius = 4.dp.toPx(),
-                    center = Offset(thumbX, trackY),
-                )
+                val thumbRadius = 10.5.dp.toPx()
+                drawCircle(color = palette.deepInk, radius = thumbRadius + 2.4.dp.toPx(), center = Offset(thumbX, trackY))
+                drawCircle(color = palette.paper, radius = thumbRadius, center = Offset(thumbX, trackY))
+                drawCircle(color = palette.red, radius = 3.8.dp.toPx(), center = Offset(thumbX, trackY))
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -477,15 +689,15 @@ fun ComicFilmStripSeekBar(
                 text = formatComicTime(displayPositionMs),
                 fontFamily = PikaComicTokens.BodyFont,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 12.sp,
-                color = PikaComicTokens.InkBlack,
+                fontSize = 11.5.sp,
+                color = palette.ink,
             )
             Text(
                 text = "-${formatComicTime((safeDuration - displayPositionMs).coerceAtLeast(0L))}",
                 fontFamily = PikaComicTokens.BodyFont,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 12.sp,
-                color = PikaComicTokens.InkGrey,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                color = palette.inkGrey,
             )
         }
     }
@@ -493,14 +705,10 @@ fun ComicFilmStripSeekBar(
 
 private fun formatComicTime(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val m = totalSec / 60L
-    val s = totalSec % 60L
-    return "%d:%02d".format(m, s)
+    return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
 }
 
-/**
- * Central Play/Pause button surrounded by an animated rotating dashed circle & decorative ink dots.
- */
+/** Central Play/Pause button with rotating dashed outer ink circle & subtle accent dots. */
 @Composable
 fun ComicHeroPlayButton(
     isPlaying: Boolean,
@@ -509,77 +717,94 @@ fun ComicHeroPlayButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "dashedRing")
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isPlaying) 14000 else 36000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "ringAngle",
-    )
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+    val spin: Float = if (config.animationMode == ComicAnimationMode.OFF) {
+        0f
+    } else {
+        val dur = when (config.animationMode) {
+            ComicAnimationMode.FULL -> if (isPlaying) 12000 else 30000
+            ComicAnimationMode.SUBTLE -> if (isPlaying) 22000 else 45000
+            ComicAnimationMode.OFF -> 60000
+        }
+        val transition = rememberInfiniteTransition(label = "dashedRing")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = dur, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "ringAngle",
+        )
+        value
+    }
 
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.91f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 480f),
+        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.91f else 1f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 500f),
         label = "heroScale",
     )
+    val shadow = (config.shadowIntensity * 3.5f).dp
+    val stroke = (config.inkThicknessDp * 1.1f).coerceIn(2f, 3.6f).dp
 
     Box(
         modifier = modifier
-            .size(102.dp)
+            .size(100.dp)
             .scale(scale)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val outerR = size.minDimension / 2f - 5.dp.toPx()
-            rotate(degrees = spin, pivot = center) {
-                drawCircle(
-                    color = PikaComicTokens.DeepBlack,
-                    radius = outerR,
-                    center = center,
-                    style = Stroke(
-                        width = 2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f),
-                    ),
-                )
-                for (i in 0 until 8) {
-                    val rad = Math.toRadians((i * 45.0))
-                    val px = center.x + (outerR + 4.dp.toPx()) * cos(rad).toFloat()
-                    val py = center.y + (outerR + 4.dp.toPx()) * sin(rad).toFloat()
+        if (config.decorationsVisible) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val outerR = size.minDimension / 2f - 5.dp.toPx()
+                rotate(degrees = spin, pivot = center) {
                     drawCircle(
-                        color = if (i % 2 == 0) PikaComicTokens.PopRed else PikaComicTokens.DeepBlack,
-                        radius = if (i % 2 == 0) 2.8.dp.toPx() else 2.dp.toPx(),
-                        center = Offset(px, py),
+                        color = palette.deepInk,
+                        radius = outerR,
+                        center = center,
+                        style = Stroke(
+                            width = 1.8.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(11f, 8f), 0f),
+                        ),
                     )
+                    for (i in 0 until 8) {
+                        val rad = Math.toRadians((i * 45.0))
+                        val px = center.x + (outerR + 4.dp.toPx()) * cos(rad).toFloat()
+                        val py = center.y + (outerR + 4.dp.toPx()) * sin(rad).toFloat()
+                        drawCircle(
+                            color = if (i % 2 == 0) palette.red else palette.deepInk,
+                            radius = if (i % 2 == 0) 2.6.dp.toPx() else 1.8.dp.toPx(),
+                            center = Offset(px, py),
+                        )
+                    }
                 }
             }
         }
-        // Offset shadow
+        if (shadow > 0.2.dp) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .offset(x = shadow, y = shadow)
+                    .clip(CircleShape)
+                    .background(palette.deepInk)
+            )
+        }
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .offset(x = 3.dp, y = 3.dp)
                 .clip(CircleShape)
-                .background(PikaComicTokens.DeepBlack)
-        )
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(PikaComicTokens.WarmIvory)
-                .border(3.dp, PikaComicTokens.DeepBlack, CircleShape),
+                .background(palette.paper)
+                .border(stroke, palette.deepInk, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (isPlaying) pauseIcon else playIcon,
                 contentDescription = if (isPlaying) "Pause" else "Play",
-                tint = PikaComicTokens.DeepBlack,
+                tint = palette.deepInk,
                 modifier = Modifier.size(34.dp),
             )
         }
@@ -587,98 +812,101 @@ fun ComicHeroPlayButton(
 }
 
 /**
- * Exclusive **Pika Comic — Universal Edition** card shown prominently inside
- * **Settings → Appearance → Themes** with live halftone preview, toggle & Live Preview dialog.
+ * Exclusive **PIKA DJ — COMIC UNIVERSE 2.0** studio card shown inside
+ * **Settings → Appearance → Themes** with preset preview, Live Preview, Studio button & toggle.
  */
 @Composable
 fun PikaComicThemeCard(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenStudio: (() -> Unit)? = null,
 ) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
     var showPreview by remember { mutableStateOf(false) }
 
     ComicPaperSurface(
         modifier = modifier.fillMaxWidth(),
-        backgroundColor = PikaComicTokens.WarmIvory,
+        backgroundColor = palette.paper,
         shadowOffset = 5.dp,
-        borderWidth = 2.8.dp,
+        borderWidth = 2.6.dp,
         cornerRadius = 10.dp,
-        halftoneAlpha = 0.08f,
+        showRegistrationTicks = true,
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Top badges row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ComicLabel(
-                    text = "SPECIAL EDITION",
-                    rotationDegrees = -2f,
-                    backgroundColor = PikaComicTokens.PopRed,
-                    dotColor = PikaComicTokens.WarmIvory,
+                    text = "COMIC UNIVERSE 2.0",
+                    rotationDegrees = -1.8f,
+                    backgroundColor = palette.red,
+                    dotColor = palette.paper,
                 )
                 ComicLabel(
-                    text = if (enabled) "ACTIVE" else "UNIVERSAL THEME",
-                    rotationDegrees = 1.5f,
-                    backgroundColor = if (enabled) PikaComicTokens.MidnightBlue else PikaComicTokens.DeepBlack,
+                    text = if (enabled) "ACTIVE • ${config.preset.tag}" else "SPECIAL EDITION",
+                    rotationDegrees = 1.4f,
+                    backgroundColor = if (enabled) palette.blue else palette.deepInk,
                 )
             }
 
-            // Illustrated comic split preview (Pop Red + Midnight Blue halftone panels)
+            // Editorial split plate preview: accent + secondary manga screentone panels
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(112.dp)
+                    .height(114.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .border(2.2.dp, PikaComicTokens.DeepBlack, RoundedCornerShape(6.dp)),
+                    .border(2.2.dp, palette.deepInk, RoundedCornerShape(6.dp)),
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .background(PikaComicTokens.PopRed)
+                            .background(palette.red)
+                            .comicScreentonePattern(lineColor = palette.deepInk.copy(alpha = 0.16f), spacingDp = 6.dp)
                             .comicHalftoneBackground(
-                                dotColor = PikaComicTokens.DarkCrimson.copy(alpha = 0.45f),
-                                spacingDp = 7.dp,
-                                dotRadiusDp = 1.8.dp,
+                                dotColor = palette.crimson.copy(alpha = 0.45f),
+                                spacingDp = 8.dp,
+                                dotRadiusDp = 1.6.dp,
                                 gradientDensity = true,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ComicLabel(text = "ISSUE #01", rotationDegrees = -4f)
+                        ComicLabel(text = "ISSUE #02", rotationDegrees = -3.5f)
                     }
                     Box(
                         modifier = Modifier
                             .width(3.dp)
                             .fillMaxSize()
-                            .background(PikaComicTokens.DeepBlack)
+                            .background(palette.deepInk)
                     )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .background(PikaComicTokens.MidnightBlue)
+                            .background(palette.blue)
+                            .comicTopographicContours(lineColor = palette.paper.copy(alpha = 0.22f), lineCount = 5)
                             .comicHalftoneBackground(
-                                dotColor = PikaComicTokens.ElectricBlue.copy(alpha = 0.55f),
-                                spacingDp = 7.dp,
-                                dotRadiusDp = 1.8.dp,
+                                dotColor = palette.deepInk.copy(alpha = 0.28f),
+                                spacingDp = 8.dp,
+                                dotRadiusDp = 1.5.dp,
                                 gradientDensity = true,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ComicLabel(text = "ON AIR", rotationDegrees = 3f, dotColor = PikaComicTokens.PopRed)
+                        ComicLabel(text = "MANGA MODE", rotationDegrees = 2.5f, dotColor = palette.red)
                     }
                 }
-                // Mini ivory paper overlay strip
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(PikaComicTokens.WarmIvory)
-                        .border(width = 2.dp, color = PikaComicTokens.DeepBlack)
+                        .background(palette.paper)
+                        .border(width = 2.dp, color = palette.deepInk)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Row(
@@ -687,58 +915,79 @@ fun PikaComicThemeCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "PIKA COMIC EDITION",
-                            fontFamily = PikaComicTokens.DisplayFont,
-                            fontSize = 11.sp,
+                            text = config.preset.displayName.uppercase(),
+                            fontFamily = config.displayFont.toFontFamily(),
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Black,
-                            color = PikaComicTokens.InkBlack,
+                            color = palette.ink,
                         )
                         Text(
-                            text = "Halftone • Film-Strip • Ink",
-                            fontFamily = PikaComicTokens.ScriptFont,
+                            text = "Screentone • Topo • Ink",
+                            fontFamily = config.secondaryFont.toFontFamily(),
+                            fontStyle = config.secondaryFont.defaultStyle(),
                             fontSize = 12.sp,
-                            color = PikaComicTokens.PopRed,
+                            color = palette.red,
                         )
                     }
                 }
             }
 
-            // Title & description
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 ComicDisplayText(
                     text = "Pika Comic — Universal Edition",
-                    fontSize = 17f,
-                    color = PikaComicTokens.InkBlack,
+                    fontSize = 16.5f,
+                    color = palette.ink,
                 )
                 Text(
-                    text = "A complete comic-book transformation of Pika Music.",
+                    text = "Japanese manga editorial design system with 6 presets, custom textures, lyrics magazine view & studio controls.",
                     fontFamily = PikaComicTokens.BodyFont,
-                    fontSize = 13.sp,
-                    color = PikaComicTokens.InkGrey,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = palette.inkGrey,
                 )
             }
 
-            // Controls row: Live Preview button + Enable/Disable Switch
+            // Action row: Studio button + Live Preview + Comic Switch
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(PikaComicTokens.VintagePaper)
-                        .border(2.dp, PikaComicTokens.DeepBlack, RoundedCornerShape(6.dp))
-                        .clickable { showPreview = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        text = "LIVE PREVIEW",
-                        fontFamily = PikaComicTokens.DisplayFont,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black,
-                        color = PikaComicTokens.InkBlack,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onOpenStudio != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(palette.deepInk)
+                                .border(2.dp, palette.deepInk, RoundedCornerShape(6.dp))
+                                .clickable(onClick = onOpenStudio)
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = "STUDIO",
+                                fontFamily = config.displayFont.toFontFamily(),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Black,
+                                color = palette.paper,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.vintagePaper)
+                            .border(2.dp, palette.deepInk, RoundedCornerShape(6.dp))
+                            .clickable { showPreview = true }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = "PREVIEW",
+                            fontFamily = config.displayFont.toFontFamily(),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = palette.ink,
+                        )
+                    }
                 }
 
                 Row(
@@ -747,23 +996,12 @@ fun PikaComicThemeCard(
                 ) {
                     Text(
                         text = if (enabled) "ON" else "OFF",
-                        fontFamily = PikaComicTokens.DisplayFont,
-                        fontSize = 12.sp,
+                        fontFamily = config.displayFont.toFontFamily(),
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Black,
-                        color = if (enabled) PikaComicTokens.PopRed else PikaComicTokens.InkGrey,
+                        color = if (enabled) palette.red else palette.inkGrey,
                     )
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = onToggle,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = PikaComicTokens.WarmIvory,
-                            checkedTrackColor = PikaComicTokens.PopRed,
-                            checkedBorderColor = PikaComicTokens.DeepBlack,
-                            uncheckedThumbColor = PikaComicTokens.InkBlack,
-                            uncheckedTrackColor = PikaComicTokens.PaperGrey,
-                            uncheckedBorderColor = PikaComicTokens.DeepBlack,
-                        ),
-                    )
+                    ComicSwitch(checked = enabled, onCheckedChange = onToggle)
                 }
             }
         }
@@ -774,8 +1012,9 @@ fun PikaComicThemeCard(
             ComicPaperSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shadowOffset = 6.dp,
-                borderWidth = 3.dp,
+                borderWidth = 2.8.dp,
                 cornerRadius = 12.dp,
+                showRegistrationTicks = true,
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -783,14 +1022,15 @@ fun PikaComicThemeCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ComicLabel(text = "LIVE PREVIEW", backgroundColor = PikaComicTokens.PopRed, rotationDegrees = -2f)
-                        ComicLabel(text = "NOW PLAYING", rotationDegrees = 2f, dotColor = PikaComicTokens.PopRed)
+                        ComicLabel(text = "LIVE PREVIEW", backgroundColor = palette.red, rotationDegrees = -2f)
+                        ComicLabel(text = "NOW PLAYING", rotationDegrees = 1.8f, dotColor = palette.red)
                     }
-                    ComicDisplayText(text = "SAMPLE TRACK", fontSize = 22f)
+                    ComicDisplayText(text = "MIDNIGHT ECHOES", fontSize = 21f)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ComicLabel(text = "STARRING", rotationDegrees = -1f)
-                        ComicScriptText(text = "Pika Music Artist", fontSize = 18f)
+                        ComicScriptText(text = "PikaDJ Editorial Ensemble", fontSize = 17f)
                     }
+                    Box(modifier = Modifier.fillMaxWidth().height(6.dp).comicNewsprintRule(color = palette.ink))
                     ComicFilmStripSeekBar(positionMs = 74_000L, durationMs = 210_000L, onSeek = {})
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -800,18 +1040,18 @@ fun PikaComicThemeCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(PikaComicTokens.VintagePaper)
-                                .border(2.dp, PikaComicTokens.DeepBlack, RoundedCornerShape(6.dp))
+                                .background(palette.vintagePaper)
+                                .border(2.dp, palette.deepInk, RoundedCornerShape(6.dp))
                                 .clickable { showPreview = false }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
-                            Text("CLOSE", fontFamily = PikaComicTokens.DisplayFont, fontSize = 12.sp, color = PikaComicTokens.InkBlack)
+                            Text("CLOSE", fontFamily = config.displayFont.toFontFamily(), fontSize = 11.sp, color = palette.ink)
                         }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(if (enabled) PikaComicTokens.DeepBlack else PikaComicTokens.PopRed)
-                                .border(2.dp, PikaComicTokens.DeepBlack, RoundedCornerShape(6.dp))
+                                .background(if (enabled) palette.deepInk else palette.red)
+                                .border(2.dp, palette.deepInk, RoundedCornerShape(6.dp))
                                 .clickable {
                                     onToggle(!enabled)
                                     showPreview = false
@@ -819,10 +1059,10 @@ fun PikaComicThemeCard(
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                text = if (enabled) "DISABLE THEME" else "ENABLE THEME",
-                                fontFamily = PikaComicTokens.DisplayFont,
-                                fontSize = 12.sp,
-                                color = PikaComicTokens.WarmIvory,
+                                text = if (enabled) "DISABLE" else "ENABLE THEME",
+                                fontFamily = config.displayFont.toFontFamily(),
+                                fontSize = 11.sp,
+                                color = palette.paper,
                             )
                         }
                     }

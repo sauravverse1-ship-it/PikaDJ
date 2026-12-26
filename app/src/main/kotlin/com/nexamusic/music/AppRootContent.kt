@@ -297,10 +297,22 @@ internal fun AppRootContent(
         )
     }
 
-    val effectiveAppDark = resolvedDecorationSpec?.isDark ?: useDarkTheme
-    val artworkChromeDark = effectiveAppDark || LocalAmbientDarkChrome.current.value
-    LaunchedEffect(artworkChromeDark) {
+    val (pikaComicEnabledRoot) = rememberPreference(com.nexamusic.music.constants.PikaComicThemeKey, defaultValue = false)
+    val (pikaComicConfigRaw) = rememberPreference(com.nexamusic.music.constants.PikaComicConfigKey, defaultValue = "")
+    val pikaComicBgArgb = remember(pikaComicEnabledRoot, pikaComicConfigRaw) {
+        if (pikaComicEnabledRoot) com.nexamusic.music.ui.theme.comic.ComicUniverseConfig.decode(pikaComicConfigRaw).resolvePalette().paper.toArgb()
+        else null
+    }
+    val effectiveAppDark = if (pikaComicEnabledRoot) false else (resolvedDecorationSpec?.isDark ?: useDarkTheme)
+    val artworkChromeDark = if (pikaComicEnabledRoot) false else (effectiveAppDark || LocalAmbientDarkChrome.current.value)
+    LaunchedEffect(artworkChromeDark, pikaComicBgArgb) {
         com.nexamusic.music.utils.setSystemBarAppearance(activity.window, artworkChromeDark)
+        if (pikaComicBgArgb != null) {
+            @Suppress("DEPRECATION")
+            activity.window.navigationBarColor = pikaComicBgArgb
+            @Suppress("DEPRECATION")
+            activity.window.statusBarColor = android.graphics.Color.TRANSPARENT
+        }
     }
 
     NexaMusicTheme(

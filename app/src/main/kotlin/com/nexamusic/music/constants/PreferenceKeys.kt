@@ -229,6 +229,8 @@ val SpatialAudioKey = booleanPreferencesKey("spatialAudio")
 val PikaComicThemeKey = booleanPreferencesKey("pikaComicThemeEnabled")
 /** Stores the user's previous DarkMode enum name so disabling Pika Comic restores it cleanly. */
 val PikaComicPreviousDarkModeKey = stringPreferencesKey("pikaComicPreviousDarkMode")
+/** Serialized ComicUniverseConfig holding preset + all 14 live customization controls. */
+val PikaComicConfigKey = stringPreferencesKey("pikaComicUniverseConfig")
 
 /** Active equalizer audio effect preset (NONE, EIGHT_D, SLOWED_REVERB, RADIO, CONCERT_HALL, NIGHTCORE, UNDERWATER). */
 val AudioEffectStyleKey = stringPreferencesKey("audioEffectStyle")

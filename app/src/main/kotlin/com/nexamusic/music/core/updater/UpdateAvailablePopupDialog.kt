@@ -55,6 +55,8 @@ fun UpdateAvailablePopupDialog(
     onSkipVersion: () -> Unit,
 ) {
     val isComic = LocalPikaComicEnabled.current
+    val comicPalette = com.nexamusic.music.ui.theme.comic.LocalPikaComicPalette.current
+    val comicConfig = com.nexamusic.music.ui.theme.comic.LocalComicConfig.current
     val variantLabel = if (isOriginIslandBuild()) "Origin Island" else "Standard"
     val cleanVersion = if (update.version.startsWith("v", ignoreCase = true)) {
         update.version
@@ -83,14 +85,14 @@ fun UpdateAvailablePopupDialog(
             .take(10)
     }
 
-    val containerColor = if (isComic) PikaComicTokens.WarmIvory else AppTheme.colorScheme.surfaceContainerHigh
-    val surfaceColor = if (isComic) PikaComicTokens.VintagePaper else AppTheme.colorScheme.surfaceContainer
-    val titleColor = if (isComic) PikaComicTokens.InkBlack else AppTheme.colorScheme.onSurface
-    val subtitleColor = if (isComic) PikaComicTokens.InkGrey else AppTheme.colorScheme.onSurfaceVariant
-    val accentColor = if (isComic) PikaComicTokens.PopRed else AppTheme.colorScheme.primary
-    val onAccentColor = if (isComic) PikaComicTokens.WarmIvory else AppTheme.colorScheme.onPrimary
+    val containerColor = if (isComic) comicPalette.paper else AppTheme.colorScheme.surfaceContainerHigh
+    val surfaceColor = if (isComic) comicPalette.vintagePaper else AppTheme.colorScheme.surfaceContainer
+    val titleColor = if (isComic) comicPalette.ink else AppTheme.colorScheme.onSurface
+    val subtitleColor = if (isComic) comicPalette.inkGrey else AppTheme.colorScheme.onSurfaceVariant
+    val accentColor = if (isComic) comicPalette.red else AppTheme.colorScheme.primary
+    val onAccentColor = if (isComic) comicPalette.paper else AppTheme.colorScheme.onPrimary
     val border = if (isComic) {
-        BorderStroke(3.dp, PikaComicTokens.InkBlack)
+        BorderStroke(comicConfig.inkThicknessDp.coerceIn(1.8f, 3.5f).dp, comicPalette.deepInk)
     } else {
         BorderStroke(1.dp, AppTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
     }

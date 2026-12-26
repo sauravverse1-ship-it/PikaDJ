@@ -31,9 +31,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 
 /**
- * Compact **Pika Comic — Universal Edition** mini-player bar.
- * Warm ivory paper, bold black ink border, offset shadow, halftone texture,
- * framed comic artwork, uppercase display title, and script artist subtitle.
+ * Compact **PIKA DJ — COMIC UNIVERSE 2.0** mini-player bar.
+ * Consumes [LocalComicConfig] & [LocalPikaComicPalette] for live preset consistency.
  */
 @Composable
 fun PikaComicMiniPlayer(
@@ -47,16 +46,19 @@ fun PikaComicMiniPlayer(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+
     ComicPaperSurface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .clickable(onClick = onExpand),
-        backgroundColor = PikaComicTokens.WarmIvory,
-        shadowOffset = 3.dp,
-        borderWidth = 2.4.dp,
+        backgroundColor = palette.paper,
+        shadowOffset = (config.shadowIntensity * 3.5f).dp,
+        borderWidth = config.inkThicknessDp.coerceIn(1.8f, 3f).dp,
         cornerRadius = 10.dp,
-        halftoneAlpha = 0.08f,
+        halftoneAlpha = 0.04f,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -69,8 +71,8 @@ fun PikaComicMiniPlayer(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(5.dp))
-                        .background(PikaComicTokens.MidnightBlue)
-                        .border(2.dp, PikaComicTokens.DeepBlack, RoundedCornerShape(5.dp)),
+                        .background(palette.blue)
+                        .border(2.dp, palette.deepInk, RoundedCornerShape(5.dp)),
                 ) {
                     AsyncImage(
                         model = thumbnailUrl,
@@ -83,19 +85,20 @@ fun PikaComicMiniPlayer(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = title.uppercase(),
-                        fontFamily = PikaComicTokens.DisplayFont,
+                        fontFamily = config.displayFont.toFontFamily(),
                         fontWeight = FontWeight.Black,
-                        fontSize = 13.sp,
-                        color = PikaComicTokens.InkBlack,
+                        fontSize = 12.5.sp,
+                        color = palette.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = artist,
-                        fontFamily = PikaComicTokens.ScriptFont,
+                        fontFamily = config.secondaryFont.toFontFamily(),
+                        fontStyle = config.secondaryFont.defaultStyle(),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = PikaComicTokens.PopRed,
+                        fontSize = 13.5.sp,
+                        color = palette.red,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -119,18 +122,17 @@ fun PikaComicMiniPlayer(
                     shadowOffset = 1.5.dp,
                 )
             }
-            // Film-strip ink progress bar along bottom edge
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(PikaComicTokens.PaperGrey)
+                    .background(palette.paperGrey)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
                         .height(3.dp)
-                        .background(PikaComicTokens.PopRed)
+                        .background(palette.red)
                 )
             }
         }

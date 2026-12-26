@@ -360,23 +360,35 @@ private fun PlayerV2Content(
         auxiliaryPageState ?: remember { mutableStateOf(PlayerInternalState.COVER) }
     var playerState by paneState
     if (com.nexamusic.music.ui.theme.comic.LocalPikaComicEnabled.current &&
-        playerState == PlayerInternalState.COVER &&
         mediaMetadata != null &&
         !isPreviewOnly &&
         auxiliaryPageState == null
     ) {
-        com.nexamusic.music.ui.theme.comic.PikaComicPlayer(
-            mediaMetadata = mediaMetadata!!,
-            playerConnection = playerConnection,
-            state = state,
-            navController = navController,
-            isLiked = currentSong?.song?.liked == true,
-            isPlaying = isPlaying,
-            onOpenLyrics = { playerState = PlayerInternalState.LYRICS },
-            onOpenQueue = { playerState = PlayerInternalState.QUEUE },
-            modifier = modifier,
-        )
-        return
+        if (playerState == PlayerInternalState.COVER) {
+            com.nexamusic.music.ui.theme.comic.PikaComicPlayer(
+                mediaMetadata = mediaMetadata!!,
+                playerConnection = playerConnection,
+                state = state,
+                navController = navController,
+                isLiked = currentSong?.song?.liked == true,
+                isPlaying = isPlaying,
+                onOpenLyrics = { playerState = PlayerInternalState.LYRICS },
+                onOpenQueue = { playerState = PlayerInternalState.QUEUE },
+                modifier = modifier,
+            )
+            return
+        }
+        if (playerState == PlayerInternalState.LYRICS) {
+            com.nexamusic.music.ui.theme.comic.PikaComicLyricsScreen(
+                mediaMetadata = mediaMetadata!!,
+                lyricsEntity = currentLyrics,
+                playerConnection = playerConnection,
+                isPlaying = isPlaying,
+                onClose = { playerState = PlayerInternalState.COVER },
+                modifier = modifier,
+            )
+            return
+        }
     }
     // Mounted from the classic player the page has no inner transition to play (it starts on the
     // page), so lift its list in the way V2's own page change does.

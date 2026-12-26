@@ -136,10 +136,14 @@ jobs:
           - 🎨 **20 New 3D App Icons** — Full adaptive launcher icon switcher inside Appearance Settings (PikaDJ default icon preserved)
           - 🔥 **ThermalGuard & 120 FPS Lyrics** — New ThermalGuard toggle, zero-allocation draw-phase rendering, collapsible volume slider spacing, and theme-tinted transport controls
 
-          ### 🆕 Pika Comic — Universal Edition Theme (PikaDJ Exclusive)
-          - 📰 Exclusive **Pika Comic — Universal Edition** theme inside **Settings → Appearance → Themes** (\`SPECIAL EDITION\` card, Live Preview modal & instant toggle)
-          - 🎨 Full comic-book transformation: warm ivory paper surfaces, bold ink outlines, halftone textures, Pop Red / Midnight Blue framing, custom comic player & mini-player, and film-strip seek bar
-          - ⚡ **Zero-Lag Optimization** — Halftone patterns are now GPU-cached using \`drawWithCache\` + tiled \`ImageShader\` (single draw call per surface) for silky-smooth 60/120 FPS performance
+          ### 🆕 PikaDJ — Comic Universe 2.0 (Manga / Japanese Editorial Redesign)
+          - 📰 **Complete Single-Source-of-Truth Design System** (\`ComicUniverseConfig\`, \`LocalComicConfig\`, \`LocalPikaComicPalette\`) powering every supported surface
+          - 🎨 **6 Curated Editorial Presets** — **Classic Red Comic**, **Midnight Blue Manga**, **Vintage Newspaper**, **Monochrome Ink**, **Ivory Editorial**, and **Crimson Pop-Art**
+          - 🎛️ **Dedicated Comic Universe Studio** (\`Settings → Appearance → Themes → STUDIO\`) with **14 live, persisted customization controls** (texture, halftone, paper grain, ink thickness, border irregularity, artwork treatment, background stock, accent colour, display & secondary fonts, animation mode, shadow intensity, topographic contours & stamps) + **5-tab interactive live preview** (Home, Player, Lyrics, Settings, Album)
+          - 🖨️ **GPU-Cached Print Texture Engine** (\`PikaComicTextures.kt\`) — paper grain/stippling, diagonal 45° manga screentones, cached halftone dot tiles, subtle topographic contour isolines, registration crop ticks & double-hairline editorial rules (100% \`drawWithCache\`, zero lag)
+          - 📖 **Full Manga Magazine Lyrics Screen** (\`PikaComicLyricsScreen\`) — warm ivory paper sheet, subtle topographic background, prominent active lyric with left accent bar & smooth scale/fade, tap-to-seek, manual scroll + floating \`SYNC\` resume pill, translation display, copy/share, and live font-size controls
+          - 🧩 **Universal Controls & Chrome** — Custom illustrated \`ComicSwitch\` ink-stamp toggle and \`ComicSlider\` routed app-wide via \`IosCompatSurfaces\`; editorial ink \`IosSettingsGroup\` cards; comic paper \`FloatingNavBar\`; theme-matched Android system navigation/status bar contrast; dynamic \`UpdateAvailablePopupDialog\`
+          - ⚡ All controls respect reduced-motion / \`Animation Mode\` (\`Off\` / \`Subtle\` / \`Full\`)
 
           ### 🎛️ Player & Defaults
           - 🖼️ **Full Bleed Player Mode (\`PlayerLook.HERO\`)** enabled by default for an edge-to-edge album artwork experience

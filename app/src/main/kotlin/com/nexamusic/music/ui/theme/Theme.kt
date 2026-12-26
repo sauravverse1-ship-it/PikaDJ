@@ -27,15 +27,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.palette.graphics.Palette
 import com.nexamusic.music.constants.AppFont
 import com.nexamusic.music.constants.AppTextColorKey
+import com.nexamusic.music.constants.PikaComicConfigKey
 import com.nexamusic.music.constants.PikaComicThemeKey
 import com.nexamusic.music.constants.SelectedFontKey
+import com.nexamusic.music.ui.theme.comic.ComicUniverseConfig
+import com.nexamusic.music.ui.theme.comic.LocalComicConfig
 import com.nexamusic.music.ui.theme.comic.LocalPikaComicEnabled
-import com.nexamusic.music.ui.theme.comic.PikaComicShapes
+import com.nexamusic.music.ui.theme.comic.LocalPikaComicPalette
 import com.nexamusic.music.ui.theme.comic.PikaComicTokens
 import com.nexamusic.music.ui.theme.comic.comicIosColors
 import com.nexamusic.music.ui.theme.comic.comicIosTypography
 import com.nexamusic.music.ui.theme.comic.comicMaterialColorScheme
 import com.nexamusic.music.ui.theme.comic.comicMaterialTypography
+import com.nexamusic.music.ui.theme.comic.comicShapes
+import com.nexamusic.music.ui.theme.comic.effectiveAccent
 import com.nexamusic.music.utils.rememberPreference
 import com.materialkolor.score.Score
 import com.nexamusic.music.ui.theme.colorengine.ColorEngine
@@ -86,6 +91,10 @@ fun NexaMusicTheme(
     content: @Composable () -> Unit,
 ) {
     val (pikaComicEnabled) = rememberPreference(PikaComicThemeKey, defaultValue = false)
+    val (rawComicConfig) = rememberPreference(PikaComicConfigKey, defaultValue = "")
+    val comicConfig = remember(rawComicConfig) { ComicUniverseConfig.decode(rawComicConfig) }
+    val comicPalette = remember(comicConfig) { comicConfig.resolvePalette() }
+    val comicAccent = remember(comicConfig) { comicConfig.effectiveAccent() }
 
     val decorationSpec = remember(decorationTheme, darkTheme, pureBlack, paperLightMode, themeColor, pikaComicEnabled) {
         if (pikaComicEnabled) null
@@ -97,19 +106,19 @@ fun NexaMusicTheme(
         )
     }
     val effectiveDark = if (pikaComicEnabled) false else (decorationSpec?.isDark ?: darkTheme)
-    val effectiveAccent = if (pikaComicEnabled) PikaComicTokens.PopRed else (decorationSpec?.accentColor ?: themeColor)
+    val effectiveAccent = if (pikaComicEnabled) comicAccent else (decorationSpec?.accentColor ?: themeColor)
 
     // Keep iOS-style neutrals fixed when DEFAULT; override cleanly for Pika Comic or decoration themes.
-    val iosColors = remember(effectiveDark, effectiveAccent, decorationSpec, pikaComicEnabled) {
+    val iosColors = remember(effectiveDark, effectiveAccent, decorationSpec, pikaComicEnabled, comicPalette) {
         when {
-            pikaComicEnabled -> comicIosColors(PikaComicTokens.PopRed)
+            pikaComicEnabled -> comicIosColors(comicAccent, comicPalette)
             decorationSpec != null -> decorationSpec.toIosColors()
             effectiveDark -> darkIosColors(effectiveAccent)
             else -> lightIosColors(effectiveAccent)
         }
     }
-    val baseColorScheme = remember(iosColors, pikaComicEnabled) {
-        if (pikaComicEnabled) comicMaterialColorScheme(PikaComicTokens.PopRed) else iosColorScheme(iosColors)
+    val baseColorScheme = remember(iosColors, pikaComicEnabled, comicAccent, comicPalette) {
+        if (pikaComicEnabled) comicMaterialColorScheme(comicAccent, comicPalette) else iosColorScheme(iosColors)
     }
 
     val (appTextColorInt) = rememberPreference(AppTextColorKey, defaultValue = 0)
@@ -140,17 +149,18 @@ fun NexaMusicTheme(
         }
     }
 
-    val resolvedIosTypography = remember(appFont, pikaComicEnabled) {
-        if (pikaComicEnabled) comicIosTypography() else com.nexamusic.music.ui.ios.foundation.iosTypography(appFont)
+    val resolvedIosTypography = remember(appFont, pikaComicEnabled, comicConfig) {
+        if (pikaComicEnabled) comicIosTypography(comicConfig) else com.nexamusic.music.ui.ios.foundation.iosTypography(appFont)
     }
-    val resolvedMaterialTypography = remember(appFont, pikaComicEnabled) {
-        if (pikaComicEnabled) comicMaterialTypography() else iosMaterialTypography(appFont)
+    val resolvedMaterialTypography = remember(appFont, pikaComicEnabled, comicConfig) {
+        if (pikaComicEnabled) comicMaterialTypography(comicConfig) else iosMaterialTypography(appFont)
     }
-    val resolvedAccent = if (pikaComicEnabled) PikaComicTokens.PopRed else themeColor
-    val resolvedDark = if (pikaComicEnabled) false else darkTheme
+    val resolvedComicShapes = remember(comicConfig) { comicShapes(comicConfig) }
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPikaComicEnabled provides pikaComicEnabled,
+        LocalComicConfig provides comicConfig,
+        LocalPikaComicPalette provides comicPalette,
         LocalAccentColor provides effectiveAccent,
         LocalAppDecorationTheme provides (if (pikaComicEnabled) AppDecorationTheme.DEFAULT else decorationTheme),
         LocalDecorationPaletteSpec provides (if (pikaComicEnabled) null else decorationSpec),
@@ -163,7 +173,7 @@ fun NexaMusicTheme(
         // The shared top bar sits outside screen themes, so expose the user's text override here.
         LocalAccentTextColor provides (
             when {
-                pikaComicEnabled -> PikaComicTokens.InkBlack
+                pikaComicEnabled -> comicPalette.ink
                 appTextColorInt != 0 -> Color(appTextColorInt)
                 else -> accentTextColor(effectiveAccent, effectiveDark)
             }
@@ -179,7 +189,7 @@ fun NexaMusicTheme(
             MaterialTheme(
                 colorScheme = colorScheme,
                 typography = resolvedMaterialTypography,
-                shapes = if (pikaComicEnabled) PikaComicShapes else AppShapes,
+                shapes = if (pikaComicEnabled) resolvedComicShapes else AppShapes,
                 content = content
             )
         }

@@ -205,6 +205,7 @@ fun ThemeScreen(
                 onAmbientDecorationsChange = onAmbientDecorationsChange,
                 paperLightMode = paperLightMode,
                 onPaperLightModeChange = onPaperLightModeChange,
+                onOpenComicStudio = { navController.navigate("settings/appearance/comic") },
             )
         } else {
             PortraitThemeLayout(
@@ -222,6 +223,7 @@ fun ThemeScreen(
                 onAmbientDecorationsChange = onAmbientDecorationsChange,
                 paperLightMode = paperLightMode,
                 onPaperLightModeChange = onPaperLightModeChange,
+                onOpenComicStudio = { navController.navigate("settings/appearance/comic") },
             )
         }
     }
@@ -243,6 +245,7 @@ fun PortraitThemeLayout(
     onAmbientDecorationsChange: (Boolean) -> Unit,
     paperLightMode: Boolean,
     onPaperLightModeChange: (Boolean) -> Unit,
+    onOpenComicStudio: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -266,6 +269,7 @@ fun PortraitThemeLayout(
                     }
                 }
             },
+            onOpenStudio = onOpenComicStudio,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
 
@@ -759,6 +763,7 @@ fun LandscapeThemeLayout(
     onAmbientDecorationsChange: (Boolean) -> Unit,
     paperLightMode: Boolean,
     onPaperLightModeChange: (Boolean) -> Unit,
+    onOpenComicStudio: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -810,6 +815,7 @@ fun LandscapeThemeLayout(
                         }
                     }
                 },
+                onOpenStudio = onOpenComicStudio,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
             ThemeControls(
