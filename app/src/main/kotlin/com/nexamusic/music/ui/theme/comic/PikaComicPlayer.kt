@@ -876,41 +876,96 @@ fun PikaComicPlayer(
                     )
                 }
 
-                // Sleek Frosted-Paper Japanese Obi Floating Dock
+                // Upgraded Anime Comic Manga Collector's Command Deck (Lyrics · Queue · DJ · FX · Sound)
                 Box(modifier = Modifier.fillMaxWidth()) {
+                    // Sleek hard ink offset shadow
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .offset(x = 2.dp, y = 3.dp)
-                            .background(palette.deepInk.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+                            .offset(x = 2.5.dp, y = 4.dp)
+                            .background(palette.deepInk, RoundedCornerShape(24.dp))
                     )
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(palette.vintagePaper.copy(alpha = 0.96f))
-                            .border(1.7.dp, palette.deepInk, RoundedCornerShape(18.dp))
-                            .padding(horizontal = 8.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(palette.paper)
+                            .comicHalftoneBackground(
+                                dotColor = palette.ink.copy(alpha = 0.06f),
+                                spacingDp = 8.dp,
+                                dotRadiusDp = 1.dp,
+                                gradientDensity = true,
+                            )
+                            .border(2.dp, palette.deepInk, RoundedCornerShape(24.dp)),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        AnimeDockAction(Icons.Rounded.Lyrics, "Lyrics", accent = heroTint, onClick = onOpenLyrics)
-                        AnimeDockAction(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", accent = heroTint, onClick = onOpenQueue)
-                        AnimeDockAction(Icons.Rounded.Tune, "DJ", accent = heroTint, onClick = {
-                            navController.navigate("dj_console")
-                            state.collapseSoft()
-                        })
-                        AnimeDockAction(
-                            Icons.Rounded.AutoAwesome,
-                            if (activeEffect != AudioEffectStyle.NONE) activeEffect.title.take(5) else "FX",
-                            accent = heroTint,
-                            active = activeEffect != AudioEffectStyle.NONE,
-                            onClick = { showSoundEffects = true },
+                        // Top hardware latch accent strip
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .width(32.dp)
+                                .height(2.6.dp)
+                                .clip(CircleShape)
+                                .background(heroTint)
                         )
-                        AnimeDockAction(Icons.Rounded.Equalizer, "Sound", accent = heroTint, onClick = {
-                            navController.navigate("settings/equalizer")
-                            state.collapseSoft()
-                        })
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AnimeDockAction(
+                                icon = Icons.Rounded.Lyrics,
+                                label = "Lyrics",
+                                jpSub = "歌詞",
+                                accent = heroTint,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenLyrics,
+                            )
+                            AnimeDockDivider()
+                            AnimeDockAction(
+                                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                label = "Queue",
+                                jpSub = "順番",
+                                accent = heroTint,
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenQueue,
+                            )
+                            AnimeDockDivider()
+                            AnimeDockAction(
+                                icon = Icons.Rounded.Tune,
+                                label = "DJ",
+                                jpSub = "混合",
+                                accent = heroTint,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    navController.navigate("dj_console")
+                                    state.collapseSoft()
+                                },
+                            )
+                            AnimeDockDivider()
+                            AnimeDockAction(
+                                icon = Icons.Rounded.AutoAwesome,
+                                label = if (activeEffect != AudioEffectStyle.NONE) activeEffect.title.take(5) else "FX",
+                                jpSub = "効果",
+                                accent = heroTint,
+                                active = activeEffect != AudioEffectStyle.NONE,
+                                modifier = Modifier.weight(1f),
+                                onClick = { showSoundEffects = true },
+                            )
+                            AnimeDockDivider()
+                            AnimeDockAction(
+                                icon = Icons.Rounded.Equalizer,
+                                label = "Sound",
+                                jpSub = "音質",
+                                accent = heroTint,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    navController.navigate("settings/equalizer")
+                                    state.collapseSoft()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -994,10 +1049,23 @@ private fun AnimeGlassControl(
 }
 
 @Composable
+private fun AnimeDockDivider() {
+    val palette = LocalPikaComicPalette.current
+    Box(
+        modifier = Modifier
+            .width(0.8.dp)
+            .height(28.dp)
+            .background(palette.ink.copy(alpha = 0.16f))
+    )
+}
+
+@Composable
 private fun AnimeDockAction(
     icon: ImageVector,
     label: String,
+    jpSub: String,
     accent: Color,
+    modifier: Modifier = Modifier,
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -1006,39 +1074,47 @@ private fun AnimeDockAction(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.82f else 1f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = 560f),
+        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.84f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 560f),
         label = "animeDockPop",
     )
     Column(
-        modifier = Modifier
+        modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) accent.copy(alpha = 0.14f) else Color.Transparent)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) accent else Color.Transparent)
+            .then(
+                if (active) Modifier.border(1.2.dp, palette.deepInk, RoundedCornerShape(14.dp))
+                else Modifier
+            )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) accent else palette.deepInk,
-            modifier = Modifier.size(19.dp),
+            tint = if (active) palette.paper else palette.deepInk,
+            modifier = Modifier.size(18.dp),
         )
         Text(
             text = label,
             fontFamily = PikaComicTokens.BodyFont,
-            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
-            fontSize = 10.sp,
+            fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
+            fontSize = 9.5.sp,
             letterSpacing = 0.2.sp,
-            color = if (active) accent else palette.deepInk,
+            color = if (active) palette.paper else palette.deepInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (active) {
-            Box(modifier = Modifier.size(3.5.dp).clip(CircleShape).background(accent))
-        }
+        Text(
+            text = jpSub,
+            fontSize = 7.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) palette.paper.copy(alpha = 0.85f) else palette.inkGrey.copy(alpha = 0.72f),
+            maxLines = 1,
+        )
     }
 }
 
