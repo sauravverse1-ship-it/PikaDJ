@@ -289,6 +289,30 @@ fun PikaComicPlayer(
     val artZoom = livePulse[2] * artPunch.value
     val spikeScaleY = livePulse[3]
 
+    // Interactive comic onomatopoeia SFX pop toast on user taps
+    var sfxText by remember { mutableStateOf<String?>(null) }
+    var sfxTick by remember { mutableLongStateOf(0L) }
+    val sfxPop = remember { Animatable(0f) }
+    LaunchedEffect(sfxTick) {
+        if (sfxText != null) {
+            sfxPop.snapTo(0f)
+            sfxPop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 540f))
+            delay(520L)
+            sfxPop.animateTo(0f, tween(220))
+            sfxText = null
+        }
+    }
+    fun fireSfx(word: String) {
+        sfxText = word
+        sfxTick++
+    }
+    val burstLabel = when {
+        !isPlaying -> "PAUSED"
+        activeEffect != AudioEffectStyle.NONE -> "DROP!"
+        hasCanvasVideo -> "LIVE!"
+        else -> "BASS!"
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -349,6 +373,16 @@ fun PikaComicPlayer(
                             )
                     )
 
+                    // Manga radial corner action speed-lines inside hero panel
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .comicRadialSpeedLines(
+                                lineColor = palette.paper.copy(alpha = 0.22f),
+                                accentColor = palette.deepInk.copy(alpha = 0.20f),
+                            )
+                    )
+
                     // City-spike / speed-line ink silhouettes pulsing to the beat
                     Box(
                         modifier = Modifier
@@ -365,6 +399,34 @@ fun PikaComicPlayer(
                     )
                 }
 
+                // Translucent masking-tape corner strip on top-right
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 18.dp, y = 26.dp)
+                        .rotate(32f)
+                        .width(86.dp)
+                        .height(18.dp)
+                        .background(palette.vintagePaper.copy(alpha = 0.62f))
+                        .border(1.dp, palette.deepInk.copy(alpha = 0.22f))
+                )
+
+                // Jagged comic starburst SFX badge pulsing to BPM
+                ComicStarburstBadge(
+                    text = burstLabel,
+                    fillColor = if (isPlaying) palette.red else palette.deepInk,
+                    borderColor = palette.deepInk,
+                    textColor = palette.paper,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 14.dp, top = 28.dp)
+                        .graphicsLayer {
+                            rotationZ = 11f + (stickerAngle + 2f) * 1.4f
+                            scaleX = spikeScaleY.coerceIn(0.95f, 1.12f)
+                            scaleY = spikeScaleY.coerceIn(0.95f, 1.12f)
+                        },
+                )
+
                 // Diagonal torn-ivory ribbon + double thick hand-inked borders + halftone fade band
                 Box(
                     modifier = Modifier
@@ -377,6 +439,26 @@ fun PikaComicPlayer(
                             rightCutFrac = rightCut,
                         )
                 )
+
+                // Tilted zine ISSUE #02 stamp taped right over the diagonal gutter ribbon
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 36.dp)
+                        .graphicsLayer { rotationZ = -8.5f }
+                        .background(palette.paper, RoundedCornerShape(3.dp))
+                        .border(2.2.dp, palette.deepInk, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "ISSUE #02",
+                        fontFamily = PikaComicTokens.BodyFont,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 0.8.sp,
+                        color = palette.red,
+                    )
+                }
 
                 // Top overlay controls: [⌄]  [CHANNEL 94 • ON AIR + dots]  [⋯]
                 Column(
@@ -543,29 +625,37 @@ fun PikaComicPlayer(
                         }
                     }
 
-                    // Tilted narration caption strip on the left (sticker counter-rock)
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                rotationZ = stickerAngle - 0.5f
-                                translationX = titleSlam.value * 0.45f
-                            }
-                            .background(palette.deepInk, RoundedCornerShape(2.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    // Tilted narration caption strip + live 5-bar ink VU meter
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = if (activeEffect != AudioEffectStyle.NONE) {
-                                "NOW PLAYING: ${activeEffect.title.uppercase()}..."
-                            } else {
-                                "MEANWHILE, ON CHANNEL 94..."
-                            },
-                            fontFamily = PikaComicTokens.BodyFont,
-                            fontWeight = FontWeight.Black,
-                            fontStyle = FontStyle.Italic,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.4.sp,
-                            color = palette.paper,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    rotationZ = stickerAngle - 0.5f
+                                    translationX = titleSlam.value * 0.45f
+                                }
+                                .background(palette.deepInk, RoundedCornerShape(2.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (activeEffect != AudioEffectStyle.NONE) {
+                                    "NOW PLAYING: ${activeEffect.title.uppercase()}..."
+                                } else {
+                                    "MEANWHILE, ON CHANNEL 94..."
+                                },
+                                fontFamily = PikaComicTokens.BodyFont,
+                                fontWeight = FontWeight.Black,
+                                fontStyle = FontStyle.Italic,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.4.sp,
+                                color = palette.paper,
+                            )
+                        }
+                        if (isPlaying) {
+                            ComicEqualizerBars(color = palette.paper)
+                        }
                     }
                 }
             }
@@ -672,7 +762,10 @@ fun PikaComicPlayer(
                         ComicCircularControl(
                             icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = "Favourite",
-                            onClick = { playerConnection.toggleLike() },
+                            onClick = {
+                                if (!isLiked) fireSfx("POW! ♥")
+                                playerConnection.toggleLike()
+                            },
                             size = 46.dp,
                             iconSize = 22.dp,
                             backgroundColor = palette.paper,
@@ -714,7 +807,10 @@ fun PikaComicPlayer(
                     ComicCircularControl(
                         icon = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
-                        onClick = { playerConnection.seekToPrevious() },
+                        onClick = {
+                            fireSfx("BACK!")
+                            playerConnection.seekToPrevious()
+                        },
                         size = 50.dp,
                         iconSize = 26.dp,
                         borderWidth = 2.5.dp,
@@ -725,12 +821,18 @@ fun PikaComicPlayer(
                         playIcon = Icons.Rounded.PlayArrow,
                         pauseIcon = Icons.Rounded.Pause,
                         bpm = djState.deckA.bpm.takeIf { it > 40f },
-                        onClick = { playerConnection.player.togglePlayPause() },
+                        onClick = {
+                            fireSfx(if (isPlaying) "STOP!" else "PLAY!")
+                            playerConnection.player.togglePlayPause()
+                        },
                     )
                     ComicCircularControl(
                         icon = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
-                        onClick = { playerConnection.seekToNext() },
+                        onClick = {
+                            fireSfx("NEXT!")
+                            playerConnection.seekToNext()
+                        },
                         size = 50.dp,
                         iconSize = 26.dp,
                         borderWidth = 2.5.dp,
@@ -792,6 +894,51 @@ fun PikaComicPlayer(
                     }
                 }
             }
+        }
+
+        // Subtle CMYK print registration crosshairs + editorial sparkles + mini barcode overlay
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .comicEditorialPrintOverlays(
+                    inkColor = palette.deepInk.copy(alpha = 0.22f),
+                    accentColor = palette.red.copy(alpha = 0.55f),
+                )
+        )
+
+        // Vertical margin editorial micro-stamp on right edge
+        Text(
+            text = "SIDE A • 33⅓ RPM • PIKADJ",
+            fontFamily = PikaComicTokens.BodyFont,
+            fontWeight = FontWeight.Black,
+            fontSize = 7.5.sp,
+            letterSpacing = 1.4.sp,
+            color = palette.inkGrey.copy(alpha = 0.65f),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .offset(x = 46.dp, y = 78.dp)
+                .rotate(90f),
+        )
+
+        // Interactive comic onomatopoeia pop callout on tap
+        val popLabel = sfxText
+        if (popLabel != null && sfxPop.value > 0.02f) {
+            ComicStarburstBadge(
+                text = popLabel,
+                fillColor = palette.paper,
+                borderColor = palette.deepInk,
+                textColor = palette.red,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = (-24).dp)
+                    .graphicsLayer {
+                        val s = (0.55f + 0.62f * sfxPop.value).coerceAtMost(1.22f)
+                        scaleX = s
+                        scaleY = s
+                        alpha = sfxPop.value.coerceIn(0f, 1f)
+                        rotationZ = -10f
+                    },
+            )
         }
     }
 
@@ -971,5 +1118,134 @@ private fun Modifier.comicDiagonalCutBand(
         drawPath(ribbon, color = paperColor)
         drawPath(topLine, color = inkColor, style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawPath(botLine, color = inkColor, style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** Jagged comic starburst SFX badge (`DROP!`, `LIVE!`, `BASS!`, `POW!`). */
+@Composable
+private fun ComicStarburstBadge(
+    text: String,
+    fillColor: Color,
+    borderColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.size(width = 76.dp, height = 58.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val points = 16
+            val path = Path()
+            for (i in 0 until points) {
+                val angle = Math.toRadians(i * (360.0 / points))
+                val rx = if (i % 2 == 0) size.width * 0.49f else size.width * 0.34f
+                val ry = if (i % 2 == 0) size.height * 0.49f else size.height * 0.33f
+                val px = cx + (rx * kotlin.math.cos(angle)).toFloat()
+                val py = cy + (ry * kotlin.math.sin(angle)).toFloat()
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            path.close()
+            drawContext.canvas.save()
+            drawContext.canvas.translate(2.5.dp.toPx(), 3.dp.toPx())
+            drawPath(path, color = borderColor)
+            drawContext.canvas.restore()
+            drawPath(path, color = fillColor)
+            drawPath(path, color = borderColor, style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round))
+        }
+        Text(
+            text = text,
+            fontFamily = PikaComicTokens.BodyFont,
+            fontWeight = FontWeight.Black,
+            fontStyle = FontStyle.Italic,
+            fontSize = 11.sp,
+            letterSpacing = 0.4.sp,
+            color = textColor,
+        )
+    }
+}
+
+/** GPU-cached thin manga radial corner action speed-lines fanning into the hero artwork. */
+private fun Modifier.comicRadialSpeedLines(
+    lineColor: Color,
+    accentColor: Color,
+): Modifier = drawWithCache {
+    val w = size.width
+    val h = size.height
+    val whitePath = Path()
+    val inkPath = Path()
+    val rng = Random(7741)
+    for (i in 0 until 22) {
+        val angle = Math.toRadians(i * 4.2 + 4.0)
+        val len = (32f + rng.nextFloat() * 68f) * density
+        val p = if (i % 2 == 0) whitePath else inkPath
+        // Top-right corner fan
+        p.moveTo(w, 0f)
+        p.lineTo(w - (kotlin.math.cos(angle) * len).toFloat(), (kotlin.math.sin(angle) * len).toFloat())
+        // Bottom-left corner fan
+        val blLen = (24f + rng.nextFloat() * 54f) * density
+        p.moveTo(0f, h * 0.90f)
+        p.lineTo((kotlin.math.cos(angle) * blLen).toFloat(), h * 0.90f - (kotlin.math.sin(angle) * blLen).toFloat())
+    }
+    val sw = 1.4.dp.toPx()
+    onDrawBehind {
+        drawPath(whitePath, color = lineColor, style = Stroke(width = sw, cap = StrokeCap.Round))
+        drawPath(inkPath, color = accentColor, style = Stroke(width = sw, cap = StrokeCap.Round))
+    }
+}
+
+/** Subtle editorial print registration targets, 4-point sparkle stars & tiny barcode overlay. */
+private fun Modifier.comicEditorialPrintOverlays(
+    inkColor: Color,
+    accentColor: Color,
+): Modifier = drawWithCache {
+    val w = size.width
+    val h = size.height
+    val starPath = Path()
+    fun addStar(cx: Float, cy: Float, r: Float) {
+        val ir = r * 0.28f
+        starPath.moveTo(cx, cy - r)
+        starPath.lineTo(cx + ir, cy - ir)
+        starPath.lineTo(cx + r, cy)
+        starPath.lineTo(cx + ir, cy + ir)
+        starPath.lineTo(cx, cy + r)
+        starPath.lineTo(cx - ir, cy + ir)
+        starPath.lineTo(cx - r, cy)
+        starPath.lineTo(cx - ir, cy - ir)
+        starPath.close()
+    }
+    addStar(w - 30.dp.toPx(), h * 0.56f, 8.dp.toPx())
+    addStar(w - 48.dp.toPx(), h * 0.59f, 4.5.dp.toPx())
+    addStar(20.dp.toPx(), h * 0.67f, 5.5.dp.toPx())
+
+    val sw = 1.1.dp.toPx()
+    val rTarget = 7.dp.toPx()
+    val t1 = Offset(14.dp.toPx(), h * 0.975f)
+    val t2 = Offset(w - 14.dp.toPx(), h * 0.515f)
+    val bars = intArrayOf(2, 1, 3, 2, 1, 2, 3, 1, 2, 1, 3, 1)
+
+    onDrawBehind {
+        // Sparkle stars around title area
+        drawPath(starPath, color = accentColor)
+
+        // CMYK registration crosshairs
+        listOf(t1, t2).forEach { c ->
+            drawCircle(color = inkColor, radius = rTarget, center = c, style = Stroke(width = sw))
+            drawLine(color = inkColor, start = Offset(c.x - rTarget - 4.dp.toPx(), c.y), end = Offset(c.x + rTarget + 4.dp.toPx(), c.y), strokeWidth = sw)
+            drawLine(color = inkColor, start = Offset(c.x, c.y - rTarget - 4.dp.toPx()), end = Offset(c.x, c.y + rTarget + 4.dp.toPx()), strokeWidth = sw)
+        }
+
+        // Tiny editorial barcode tucked cleanly in bottom-right margin
+        var bx = w - 66.dp.toPx()
+        val by = h - 18.dp.toPx()
+        bars.forEachIndexed { idx, bw ->
+            val px = bw * 1.4.dp.toPx()
+            if (idx % 2 == 0) {
+                drawRect(color = inkColor, topLeft = Offset(bx, by), size = Size(px, 10.dp.toPx()))
+            }
+            bx += px + 2.dp.toPx()
+        }
     }
 }
