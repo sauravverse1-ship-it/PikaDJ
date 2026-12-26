@@ -3,10 +3,21 @@ package com.nexamusic.music.ui.theme.comic
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint as AndroidPaint
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +71,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -211,6 +224,71 @@ fun PikaComicPlayer(
     val rightCut = 0.78f
     val panelShape = remember { DiagonalComicPanelShape(leftCut, rightCut) }
 
+    // --- Crazy Comic GPU Animations (zero-lag transform layers) ---
+    val animActive = config.animationMode != ComicAnimationMode.OFF
+    val isFullAnim = config.animationMode == ComicAnimationMode.FULL
+    val titleSlam = remember { Animatable(0f) }
+    val artPunch = remember { Animatable(1f) }
+    LaunchedEffect(mediaMetadata.id) {
+        if (animActive) {
+            titleSlam.snapTo(-44f)
+            titleSlam.animateTo(0f, spring(dampingRatio = 0.44f, stiffness = 360f))
+        } else titleSlam.snapTo(0f)
+    }
+    LaunchedEffect(mediaMetadata.id) {
+        if (animActive) {
+            artPunch.snapTo(1.12f)
+            artPunch.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 280f))
+        } else artPunch.snapTo(1f)
+    }
+    val heartPop = remember { Animatable(1f) }
+    val likeBurst = remember { Animatable(0f) }
+    LaunchedEffect(isLiked) {
+        if (animActive && isLiked) {
+            heartPop.snapTo(0.72f)
+            launch { heartPop.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 520f)) }
+            likeBurst.snapTo(0f)
+            likeBurst.animateTo(1f, tween(durationMillis = 480))
+        }
+    }
+    val livePulse = if (animActive) {
+        val tr = rememberInfiniteTransition(label = "comicHero")
+        val onAir = tr.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(620, easing = LinearEasing), RepeatMode.Reverse),
+            label = "onAir",
+        ).value
+        val stickerRock = tr.animateFloat(
+            initialValue = if (isFullAnim) -3.4f else -2.6f,
+            targetValue = if (isFullAnim) -0.9f else -1.8f,
+            animationSpec = infiniteRepeatable(tween(if (isFullAnim) 1900 else 3200, easing = LinearEasing), RepeatMode.Reverse),
+            label = "rock",
+        ).value
+        val kenBurns = if (isPlaying) {
+            tr.animateFloat(
+                initialValue = 1f,
+                targetValue = if (isFullAnim) 1.09f else 1.045f,
+                animationSpec = infiniteRepeatable(tween(if (isFullAnim) 5500 else 9000, easing = LinearEasing), RepeatMode.Reverse),
+                label = "kenBurns",
+            ).value
+        } else 1f
+        val spikeBounce = if (isPlaying) {
+            val beatMs = (60_000f / (djState.deckA.bpm.takeIf { it > 40f } ?: 116f).coerceIn(50f, 200f)).toInt()
+            tr.animateFloat(
+                initialValue = 0.96f,
+                targetValue = if (isFullAnim) 1.18f else 1.07f,
+                animationSpec = infiniteRepeatable(tween(beatMs, easing = LinearEasing), RepeatMode.Reverse),
+                label = "spikeBounce",
+            ).value
+        } else 1f
+        listOf(onAir, stickerRock, kenBurns, spikeBounce)
+    } else listOf(1f, -2.2f, 1f, 1f)
+    val onAirAlpha = livePulse[0]
+    val stickerAngle = livePulse[1]
+    val artZoom = livePulse[2] * artPunch.value
+    val spikeScaleY = livePulse[3]
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -236,7 +314,12 @@ fun PikaComicPlayer(
                         contentDescription = mediaMetadata.title,
                         contentScale = ContentScale.Crop,
                         colorFilter = duotoneFilter,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = artZoom
+                                scaleY = artZoom
+                            },
                     )
 
                     // Live Spotify / Apple Canvas video stays visible underneath halftone
@@ -266,10 +349,14 @@ fun PikaComicPlayer(
                             )
                     )
 
-                    // City-spike / speed-line ink silhouettes rising from the diagonal cut
+                    // City-spike / speed-line ink silhouettes pulsing to the beat
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .graphicsLayer {
+                                scaleY = spikeScaleY
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.92f)
+                            }
                             .comicSpikeSilhouette(
                                 inkColor = palette.deepInk.copy(alpha = 0.72f),
                                 leftCutFrac = leftCut,
@@ -319,10 +406,10 @@ fun PikaComicPlayer(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(top = 4.dp),
                         ) {
-                            // Tilted black caption pill: CHANNEL 94 ● ON AIR
+                            // Tilted black caption pill: CHANNEL 94 ● ON AIR (floating sticker + pulsing live lamp)
                             Row(
                                 modifier = Modifier
-                                    .rotate(-2.2f)
+                                    .graphicsLayer { rotationZ = stickerAngle }
                                     .background(palette.deepInk, RoundedCornerShape(3.dp))
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -340,6 +427,11 @@ fun PikaComicPlayer(
                                 Box(
                                     modifier = Modifier
                                         .size(6.5.dp)
+                                        .graphicsLayer {
+                                            alpha = onAirAlpha
+                                            scaleX = 0.85f + 0.35f * onAirAlpha
+                                            scaleY = 0.85f + 0.35f * onAirAlpha
+                                        }
                                         .clip(CircleShape)
                                         .background(palette.red)
                                 )
@@ -451,10 +543,13 @@ fun PikaComicPlayer(
                         }
                     }
 
-                    // Tilted narration caption strip on the left
+                    // Tilted narration caption strip on the left (sticker counter-rock)
                     Box(
                         modifier = Modifier
-                            .rotate(-2.4f)
+                            .graphicsLayer {
+                                rotationZ = stickerAngle - 0.5f
+                                translationX = titleSlam.value * 0.45f
+                            }
                             .background(palette.deepInk, RoundedCornerShape(2.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
@@ -485,11 +580,14 @@ fun PikaComicPlayer(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Tilted heavy comic title with warm beige offset shadow
+                // Tilted heavy comic title slamming in on track change
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .rotate(-1.6f),
+                        .graphicsLayer {
+                            rotationZ = -1.6f
+                            translationX = titleSlam.value * density
+                        },
                 ) {
                     Text(
                         text = mediaMetadata.title.uppercase(),
@@ -557,23 +655,40 @@ fun PikaComicPlayer(
                         )
                     }
 
-                    ComicCircularControl(
-                        icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favourite",
-                        onClick = { playerConnection.toggleLike() },
-                        size = 46.dp,
-                        iconSize = 22.dp,
-                        backgroundColor = palette.paper,
-                        iconTint = if (isLiked) palette.red else palette.deepInk,
-                        borderWidth = 2.6.dp,
-                        shadowOffset = 3.dp,
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        if (likeBurst.value in 0.01f..0.99f) {
+                            Canvas(modifier = Modifier.size(66.dp)) {
+                                val r = (22f + likeBurst.value * 26f) * density
+                                drawCircle(
+                                    color = palette.red.copy(alpha = (1f - likeBurst.value) * 0.85f),
+                                    radius = r,
+                                    style = Stroke(
+                                        width = 2.5.dp.toPx(),
+                                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
+                                    ),
+                                )
+                            }
+                        }
+                        ComicCircularControl(
+                            icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Favourite",
+                            onClick = { playerConnection.toggleLike() },
+                            size = 46.dp,
+                            iconSize = 22.dp,
+                            backgroundColor = palette.paper,
+                            iconTint = if (isLiked) palette.red else palette.deepInk,
+                            borderWidth = 2.6.dp,
+                            shadowOffset = 3.dp,
+                            modifier = Modifier.scale(heartPop.value),
+                        )
+                    }
                 }
 
                 // Signature inline Film-Strip Seek Bar (`2:23 [film strip] 5:39`)
                 ComicFilmStripSeekBar(
                     positionMs = positionMs,
                     durationMs = durationMs,
+                    isPlaying = isPlaying,
                     onSeek = { target ->
                         playerConnection.player.seekTo(target)
                         positionMs = target
@@ -694,10 +809,18 @@ private fun ComicDockAction(
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.80f else 1f,
+        animationSpec = spring(dampingRatio = 0.40f, stiffness = 580f),
+        label = "dockPop",
+    )
     Column(
         modifier = Modifier
+            .scale(scale)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),

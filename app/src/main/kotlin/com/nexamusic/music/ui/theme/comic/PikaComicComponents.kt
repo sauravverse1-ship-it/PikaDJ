@@ -527,8 +527,8 @@ fun ComicCircularControl(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 540f),
+        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.84f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 560f),
         label = "comicPress",
     )
     val fill = when {
@@ -583,7 +583,7 @@ fun ComicCircularControl(
 
 /**
  * Signature **Film-Strip Seek Bar** — matches reference screenshots:
- * inline `[elapsed]  [wobbly hand-inked film strip with white fill & thumb]  [duration]`.
+ * inline `[elapsed]  [wobbly hand-inked film strip with animated scrolling sprockets]  [duration]`.
  */
 @Composable
 fun ComicFilmStripSeekBar(
@@ -591,7 +591,9 @@ fun ComicFilmStripSeekBar(
     durationMs: Long,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    isPlaying: Boolean = true,
 ) {
+    val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
     val safeDuration = durationMs.coerceAtLeast(1L)
     var dragging by remember { mutableStateOf(false) }
@@ -600,6 +602,22 @@ fun ComicFilmStripSeekBar(
     val liveFraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     val displayFraction = if (dragging) dragFraction else liveFraction
     val displayPositionMs = if (dragging) (dragFraction * safeDuration).toLong() else positionMs
+
+    val holeScroll: Float = if (isPlaying && config.animationMode != ComicAnimationMode.OFF) {
+        val tr = rememberInfiniteTransition(label = "filmScroll")
+        tr.animateFloat(
+            initialValue = 0f,
+            targetValue = 11.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (config.animationMode == ComicAnimationMode.FULL) 520 else 950,
+                    easing = LinearEasing,
+                ),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "sprocketOffset",
+        ).value
+    } else 0f
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -666,20 +684,23 @@ fun ComicFilmStripSeekBar(
                 val holeW = 5.6.dp.toPx()
                 val holeH = 3.2.dp.toPx()
                 val holeGap = 11.5.dp.toPx()
-                var x = 9.dp.toPx()
-                while (x + holeW < size.width - 8.dp.toPx()) {
-                    drawRoundRect(
-                        color = palette.paper,
-                        topLeft = Offset(x, stripTop + 2.6.dp.toPx()),
-                        size = Size(holeW, holeH),
-                        cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
-                    )
-                    drawRoundRect(
-                        color = palette.paper,
-                        topLeft = Offset(x, stripTop + stripHeight - 2.6.dp.toPx() - holeH),
-                        size = Size(holeW, holeH),
-                        cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
-                    )
+                val shift = holeScroll.dp.toPx()
+                var x = 9.dp.toPx() - shift
+                while (x + holeW < size.width - 6.dp.toPx()) {
+                    if (x >= 4.dp.toPx()) {
+                        drawRoundRect(
+                            color = palette.paper,
+                            topLeft = Offset(x, stripTop + 2.6.dp.toPx()),
+                            size = Size(holeW, holeH),
+                            cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = palette.paper,
+                            topLeft = Offset(x, stripTop + stripHeight - 2.6.dp.toPx() - holeH),
+                            size = Size(holeW, holeH),
+                            cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
+                        )
+                    }
                     x += holeGap
                 }
 
@@ -750,8 +771,8 @@ fun ComicHeroPlayButton(
         pulseScale = 1f
     } else {
         val dur = when (config.animationMode) {
-            ComicAnimationMode.FULL -> if (isPlaying) 12000 else 30000
-            ComicAnimationMode.SUBTLE -> if (isPlaying) 22000 else 45000
+            ComicAnimationMode.FULL -> if (isPlaying) 6500 else 28000
+            ComicAnimationMode.SUBTLE -> if (isPlaying) 14000 else 42000
             ComicAnimationMode.OFF -> 60000
         }
         val transition = rememberInfiniteTransition(label = "dashedRing")
@@ -764,11 +785,11 @@ fun ComicHeroPlayButton(
             ),
             label = "ringAngle",
         ).value
-        pulseScale = if (isPlaying && config.animationMode == ComicAnimationMode.FULL && bpm != null && bpm > 40f) {
-            val beatMs = (60_000f / bpm.coerceIn(50f, 200f)).toInt()
+        pulseScale = if (isPlaying) {
+            val beatMs = (60_000f / (bpm?.takeIf { it > 40f } ?: 116f).coerceIn(50f, 200f)).toInt()
             transition.animateFloat(
                 initialValue = 1f,
-                targetValue = 1.055f,
+                targetValue = if (config.animationMode == ComicAnimationMode.FULL) 1.075f else 1.035f,
                 animationSpec = infiniteRepeatable(
                     animation = tween(durationMillis = beatMs, easing = LinearEasing),
                     repeatMode = RepeatMode.Reverse,
