@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
@@ -75,7 +77,10 @@ import com.nexamusic.music.R
 import com.nexamusic.music.constants.AppFont
 import com.nexamusic.music.constants.DarkModeKey
 import com.nexamusic.music.constants.DynamicThemeKey
+import com.nexamusic.music.constants.PikaComicPreviousDarkModeKey
+import com.nexamusic.music.constants.PikaComicThemeKey
 import com.nexamusic.music.constants.PureBlackKey
+import com.nexamusic.music.ui.theme.comic.PikaComicThemeCard
 import com.nexamusic.music.constants.SelectedFontKey
 import com.nexamusic.music.constants.SelectedThemeColorKey
 import com.nexamusic.music.ui.ios.compat.AppTheme
@@ -184,6 +189,27 @@ fun PortraitThemeLayout(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val (pikaComicEnabled, onPikaComicEnabledChange) = rememberPreference(PikaComicThemeKey, false)
+        val (prevDarkMode, onPrevDarkModeChange) = rememberPreference(PikaComicPreviousDarkModeKey, "")
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        PikaComicThemeCard(
+            enabled = pikaComicEnabled,
+            onToggle = { next ->
+                if (next) {
+                    onPrevDarkModeChange(darkMode.name)
+                    onPikaComicEnabledChange(true)
+                } else {
+                    onPikaComicEnabledChange(false)
+                    runCatching {
+                        if (prevDarkMode.isNotBlank()) onDarkModeChange(DarkMode.valueOf(prevDarkMode))
+                    }
+                }
+            },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
 
         Box(
@@ -294,7 +320,26 @@ fun LandscapeThemeLayout(
             modifier = Modifier
                 .weight(0.6f)
                 .padding(end = 16.dp, top = 16.dp, bottom = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val (pikaComicEnabled, onPikaComicEnabledChange) = rememberPreference(PikaComicThemeKey, false)
+            val (prevDarkMode, onPrevDarkModeChange) = rememberPreference(PikaComicPreviousDarkModeKey, "")
+            PikaComicThemeCard(
+                enabled = pikaComicEnabled,
+                onToggle = { next ->
+                    if (next) {
+                        onPrevDarkModeChange(darkMode.name)
+                        onPikaComicEnabledChange(true)
+                    } else {
+                        onPikaComicEnabledChange(false)
+                        runCatching {
+                            if (prevDarkMode.isNotBlank()) onDarkModeChange(DarkMode.valueOf(prevDarkMode))
+                        }
+                    }
+                },
+                modifier = Modifier.padding(bottom = 16.dp),
+            )
             ThemeControls(
                 darkMode = darkMode,
                 onDarkModeChange = onDarkModeChange,

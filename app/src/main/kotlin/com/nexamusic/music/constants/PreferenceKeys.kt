@@ -201,6 +201,11 @@ val BitPerfectKey = booleanPreferencesKey("bitPerfect")
  *  Bit Perfect is on — it rewrites every sample, same as the EQ. */
 val SpatialAudioKey = booleanPreferencesKey("spatialAudio")
 
+/** Exclusive Universal Theme: Pika Comic — Universal Edition. */
+val PikaComicThemeKey = booleanPreferencesKey("pikaComicThemeEnabled")
+/** Stores the user's previous DarkMode enum name so disabling Pika Comic restores it cleanly. */
+val PikaComicPreviousDarkModeKey = stringPreferencesKey("pikaComicPreviousDarkMode")
+
 /** Active equalizer audio effect preset (NONE, EIGHT_D, SLOWED_REVERB, RADIO, CONCERT_HALL, NIGHTCORE, UNDERWATER). */
 val AudioEffectStyleKey = stringPreferencesKey("audioEffectStyle")
 
