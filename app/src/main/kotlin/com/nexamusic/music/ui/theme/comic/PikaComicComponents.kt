@@ -64,7 +64,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -210,6 +212,7 @@ fun ComicSwitch(
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
+    val haptics = LocalHapticFeedback.current
     val animate = config.animationMode != ComicAnimationMode.OFF
 
     val trackColor by animateColorAsState(
@@ -242,7 +245,10 @@ fun ComicSwitch(
                     Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = { onCheckedChange(!checked) },
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCheckedChange(!checked)
+                        },
                     )
                 } else Modifier
             ),
@@ -517,6 +523,7 @@ fun ComicCircularControl(
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
+    val haptics = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -541,7 +548,10 @@ fun ComicCircularControl(
         modifier = modifier
             .size(size)
             .scale(scale)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (shadow > 0.2.dp) {
@@ -716,11 +726,16 @@ fun ComicHeroPlayButton(
     pauseIcon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    bpm: Float? = null,
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
-    val spin: Float = if (config.animationMode == ComicAnimationMode.OFF) {
-        0f
+    val haptics = LocalHapticFeedback.current
+    val spin: Float
+    val pulseScale: Float
+    if (config.animationMode == ComicAnimationMode.OFF) {
+        spin = 0f
+        pulseScale = 1f
     } else {
         val dur = when (config.animationMode) {
             ComicAnimationMode.FULL -> if (isPlaying) 12000 else 30000
@@ -728,7 +743,7 @@ fun ComicHeroPlayButton(
             ComicAnimationMode.OFF -> 60000
         }
         val transition = rememberInfiniteTransition(label = "dashedRing")
-        val value by transition.animateFloat(
+        spin = transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -736,8 +751,19 @@ fun ComicHeroPlayButton(
                 repeatMode = RepeatMode.Restart,
             ),
             label = "ringAngle",
-        )
-        value
+        ).value
+        pulseScale = if (isPlaying && config.animationMode == ComicAnimationMode.FULL && bpm != null && bpm > 40f) {
+            val beatMs = (60_000f / bpm.coerceIn(50f, 200f)).toInt()
+            transition.animateFloat(
+                initialValue = 1f,
+                targetValue = 1.055f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = beatMs, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "beatPulse",
+            ).value
+        } else 1f
     }
 
     val interaction = remember { MutableInteractionSource() }
@@ -753,8 +779,11 @@ fun ComicHeroPlayButton(
     Box(
         modifier = modifier
             .size(100.dp)
-            .scale(scale)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .scale(scale * pulseScale)
+            .clickable(interactionSource = interaction, indication = null) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (config.decorationsVisible) {
@@ -809,6 +838,56 @@ fun ComicHeroPlayButton(
             )
         }
     }
+}
+
+/** Minimalist editorial empty state panel with stamp badge & crisp ink typography. */
+@Composable
+fun ComicEmptyStatePanel(
+    badge: String,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPikaComicPalette.current
+    ComicPaperSurface(modifier = modifier, shadowOffset = 3.dp, cornerRadius = 10.dp, showRegistrationTicks = true) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ComicLabel(text = badge, backgroundColor = palette.red, rotationDegrees = -1f)
+            ComicDisplayText(text = title, fontSize = 17f)
+            Text(
+                text = subtitle,
+                fontFamily = PikaComicTokens.BodyFont,
+                fontSize = 13.sp,
+                color = palette.inkGrey,
+            )
+        }
+    }
+}
+
+/** Animated diagonal screentone skeleton shimmer matching Comic Universe 2.0. */
+@Composable
+fun ComicScreentoneShimmer(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 6.dp,
+) {
+    val palette = LocalPikaComicPalette.current
+    val tr = rememberInfiniteTransition(label = "screentoneShimmer")
+    val alpha by tr.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "shimmerAlpha",
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(palette.vintagePaper.copy(alpha = alpha))
+            .comicScreentonePattern(lineColor = palette.ink.copy(alpha = 0.08f), spacingDp = 6.dp)
+            .border(1.2.dp, palette.ink.copy(alpha = 0.2f), RoundedCornerShape(cornerRadius)),
+    )
 }
 
 /**

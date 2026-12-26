@@ -4,10 +4,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -80,6 +83,7 @@ enum class ComicPreset(
     val paperGrey: Color,
     val inkGrey: Color,
     val bgStyle: ComicBgStyle = ComicBgStyle.IVORY_PAPER,
+    val isDark: Boolean = false,
 ) {
     CLASSIC_RED(
         displayName = "Classic Red Comic",
@@ -177,6 +181,23 @@ enum class ComicPreset(
         inkGrey = Color(0xFF6B6257),
         bgStyle = ComicBgStyle.WARM_CREAM,
     ),
+    MIDNIGHT_INK(
+        displayName = "Midnight Ink (Dark)",
+        subtitle = "Inverted night reading sumi paper & bone ink",
+        tag = "NIGHT",
+        paper = Color(0xFF141311),
+        vintagePaper = Color(0xFF1D1B18),
+        cream = Color(0xFF26231F),
+        ink = Color(0xFFEFEAD9),
+        deepInk = Color(0xFFF8F4E8),
+        accent = Color(0xFFD9363E),
+        secondary = Color(0xFF2B4170),
+        darkAccent = Color(0xFF9C2026),
+        paperGrey = Color(0xFF33302A),
+        inkGrey = Color(0xFFA7A092),
+        bgStyle = ComicBgStyle.IVORY_PAPER,
+        isDark = true,
+    ),
 }
 
 enum class ComicBgStyle(val label: String, val paperColor: Color, val vintageColor: Color, val creamColor: Color) {
@@ -245,10 +266,13 @@ data class ComicUniverseConfig(
     val shadowIntensity: Float = 0.20f,
     val topographicVisible: Boolean = false,
     val decorationsVisible: Boolean = false,
+    val artworkAdaptiveAccent: Boolean = true,
 ) {
+    fun isDarkPreset(): Boolean = preset.isDark
+
     fun resolvePalette(): PikaComicPalette {
         val accent = if (customAccentArgb != 0) Color(customAccentArgb) else preset.accent
-        val usePresetPaper = bgStyle == preset.bgStyle
+        val usePresetPaper = preset.isDark || bgStyle == preset.bgStyle
         return PikaComicPalette(
             paper = if (usePresetPaper) preset.paper else bgStyle.paperColor,
             vintagePaper = if (usePresetPaper) preset.vintagePaper else bgStyle.vintageColor,
@@ -289,6 +313,7 @@ data class ComicUniverseConfig(
             put("shadow", shadowIntensity.toDouble())
             put("topo", topographicVisible)
             put("deco", decorationsVisible)
+            put("adapt", artworkAdaptiveAccent)
         }.toString()
     }.getOrDefault("")
 
@@ -314,8 +339,9 @@ data class ComicUniverseConfig(
                     secondaryFont = runCatching { ComicSecondaryFont.valueOf(o.optString("secFont")) }.getOrDefault(ComicSecondaryFont.SCRIPT_CURSIVE),
                     animationMode = runCatching { ComicAnimationMode.valueOf(o.optString("anim")) }.getOrDefault(ComicAnimationMode.SUBTLE),
                     shadowIntensity = o.optDouble("shadow", 0.55).toFloat().coerceIn(0f, 1f),
-                    topographicVisible = o.optBoolean("topo", true),
-                    decorationsVisible = o.optBoolean("deco", true),
+                    topographicVisible = o.optBoolean("topo", false),
+                    decorationsVisible = o.optBoolean("deco", false),
+                    artworkAdaptiveAccent = o.optBoolean("adapt", true),
                 )
             }.getOrDefault(Default)
         }
@@ -364,8 +390,9 @@ val ComicAccentSwatches = listOf(
 fun comicIosColors(
     accent: Color = PikaComicTokens.PopRed,
     palette: PikaComicPalette = PikaComicPalette(red = accent),
+    isDark: Boolean = false,
 ): IosColors = IosColors(
-    isDark = false,
+    isDark = isDark,
     systemRed = palette.red,
     systemOrange = Color(0xFFD96B27),
     systemYellow = Color(0xFFE6B422),
@@ -408,33 +435,75 @@ fun comicIosColors(
 fun comicMaterialColorScheme(
     accent: Color = PikaComicTokens.PopRed,
     palette: PikaComicPalette = PikaComicPalette(red = accent),
-): ColorScheme = lightColorScheme(
-    primary = palette.ink,
-    onPrimary = palette.paper,
-    primaryContainer = accent,
-    onPrimaryContainer = palette.paper,
-    secondary = palette.blue,
-    onSecondary = palette.paper,
-    secondaryContainer = palette.cream,
-    onSecondaryContainer = palette.ink,
-    tertiary = palette.violet,
-    onTertiary = palette.paper,
-    background = palette.paper,
-    onBackground = palette.ink,
-    surface = palette.paper,
-    onSurface = palette.ink,
-    surfaceVariant = palette.vintagePaper,
-    onSurfaceVariant = palette.inkGrey,
-    surfaceContainerLowest = palette.paper,
-    surfaceContainerLow = palette.vintagePaper,
-    surfaceContainer = palette.cream,
-    surfaceContainerHigh = palette.paperGrey,
-    surfaceContainerHighest = palette.beige,
-    outline = palette.ink,
-    outlineVariant = palette.ink.copy(alpha = 0.35f),
-    error = palette.crimson,
-    onError = palette.paper,
-)
+    isDark: Boolean = false,
+): ColorScheme = if (isDark) {
+    darkColorScheme(
+        primary = palette.ink,
+        onPrimary = palette.paper,
+        primaryContainer = accent,
+        onPrimaryContainer = palette.ink,
+        secondary = palette.blue,
+        onSecondary = palette.ink,
+        secondaryContainer = palette.cream,
+        onSecondaryContainer = palette.ink,
+        tertiary = palette.violet,
+        onTertiary = palette.ink,
+        background = palette.paper,
+        onBackground = palette.ink,
+        surface = palette.paper,
+        onSurface = palette.ink,
+        surfaceVariant = palette.vintagePaper,
+        onSurfaceVariant = palette.inkGrey,
+        surfaceContainerLowest = palette.paper,
+        surfaceContainerLow = palette.vintagePaper,
+        surfaceContainer = palette.cream,
+        surfaceContainerHigh = palette.paperGrey,
+        surfaceContainerHighest = palette.paperGrey,
+        outline = palette.ink,
+        outlineVariant = palette.ink.copy(alpha = 0.28f),
+        error = palette.crimson,
+        onError = palette.ink,
+    )
+} else {
+    lightColorScheme(
+        primary = palette.ink,
+        onPrimary = palette.paper,
+        primaryContainer = accent,
+        onPrimaryContainer = palette.paper,
+        secondary = palette.blue,
+        onSecondary = palette.paper,
+        secondaryContainer = palette.cream,
+        onSecondaryContainer = palette.ink,
+        tertiary = palette.violet,
+        onTertiary = palette.paper,
+        background = palette.paper,
+        onBackground = palette.ink,
+        surface = palette.paper,
+        onSurface = palette.ink,
+        surfaceVariant = palette.vintagePaper,
+        onSurfaceVariant = palette.inkGrey,
+        surfaceContainerLowest = palette.paper,
+        surfaceContainerLow = palette.vintagePaper,
+        surfaceContainer = palette.cream,
+        surfaceContainerHigh = palette.paperGrey,
+        surfaceContainerHighest = palette.beige,
+        outline = palette.ink,
+        outlineVariant = palette.ink.copy(alpha = 0.35f),
+        error = palette.crimson,
+        onError = palette.paper,
+    )
+}
+
+/**
+ * Subtle editorial print / duotone color filter for album covers driven by Studio's
+ * Artwork Treatment slider (`0f..0.25f` = untouched full-color artwork).
+ */
+fun createComicDuotoneFilter(treatment: Float): ColorFilter? {
+    if (treatment <= 0.28f) return null
+    val sat = (1f - (treatment - 0.28f) * 1.1f).coerceIn(0.15f, 1f)
+    val matrix = ColorMatrix().apply { setToSaturation(sat) }
+    return ColorFilter.colorMatrix(matrix)
+}
 
 /** Editorial comic typography: bold display + expressive secondary + crisp body. */
 fun comicIosTypography(

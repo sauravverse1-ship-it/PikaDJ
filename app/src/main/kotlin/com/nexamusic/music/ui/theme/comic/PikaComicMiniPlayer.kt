@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
@@ -31,8 +32,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 
 /**
- * Compact **PIKA DJ — COMIC UNIVERSE 2.0** mini-player bar.
- * Consumes [LocalComicConfig] & [LocalPikaComicPalette] for live preset consistency.
+ * **Printed Bookmark Mini-Player** for **PIKA DJ — COMIC UNIVERSE 2.0**.
+ * Lightweight paper strip floating cleanly above the rounded pill nav bar with
+ * hairline ink border, tiny live-playing dot, and razor-thin progress edge.
  */
 @Composable
 fun PikaComicMiniPlayer(
@@ -48,31 +50,32 @@ fun PikaComicMiniPlayer(
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
+    val shape = RoundedCornerShape(14.dp)
 
-    ComicPaperSurface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(palette.paper.copy(alpha = 0.97f))
+            .border(config.inkThicknessDp.coerceIn(1.3f, 2.2f).dp, palette.deepInk.copy(alpha = 0.9f), shape)
             .clickable(onClick = onExpand),
-        backgroundColor = palette.paper,
-        shadowOffset = (config.shadowIntensity * 3.5f).dp,
-        borderWidth = config.inkThicknessDp.coerceIn(1.8f, 3f).dp,
-        cornerRadius = 10.dp,
-        halftoneAlpha = 0.04f,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Razor-thin top bookmark rule
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(palette.ink.copy(alpha = 0.14f)))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(palette.blue)
-                        .border(2.dp, palette.deepInk, RoundedCornerShape(5.dp)),
+                        .border(1.4.dp, palette.deepInk, RoundedCornerShape(8.dp)),
                 ) {
                     AsyncImage(
                         model = thumbnailUrl,
@@ -83,55 +86,63 @@ fun PikaComicMiniPlayer(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = title.uppercase(),
-                        fontFamily = config.displayFont.toFontFamily(),
-                        fontWeight = FontWeight.Black,
-                        fontSize = 12.5.sp,
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (isPlaying) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(palette.red))
+                        }
+                        Text(
+                            text = title.uppercase(),
+                            fontFamily = config.displayFont.toFontFamily(),
+                            fontWeight = FontWeight.Black,
+                            fontSize = 12.sp,
+                            color = palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         text = artist,
                         fontFamily = config.secondaryFont.toFontFamily(),
                         fontStyle = config.secondaryFont.defaultStyle(),
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
-                        color = palette.red,
+                        fontSize = 13.sp,
+                        color = palette.inkGrey,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 ComicCircularControl(
                     icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isPlaying) "Pause" else "Play",
                     onClick = onTogglePlayPause,
-                    size = 36.dp,
-                    iconSize = 20.dp,
-                    shadowOffset = 1.5.dp,
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                    borderWidth = 1.4.dp,
+                    shadowOffset = 0.dp,
                 )
                 Spacer(Modifier.width(6.dp))
                 ComicCircularControl(
                     icon = Icons.Rounded.SkipNext,
                     contentDescription = "Next",
                     onClick = onNext,
-                    size = 36.dp,
-                    iconSize = 20.dp,
-                    shadowOffset = 1.5.dp,
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                    borderWidth = 1.4.dp,
+                    shadowOffset = 0.dp,
                 )
             }
+            // Hairline progress edge along bottom bookmark lip
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
-                    .background(palette.paperGrey)
+                    .height(2.5.dp)
+                    .background(palette.paperGrey.copy(alpha = 0.65f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
-                        .height(3.dp)
+                        .height(2.5.dp)
                         .background(palette.red)
                 )
             }

@@ -268,6 +268,7 @@ fun PikaComicStudioScreen(navController: NavController) {
                         StudioSliderRow("Paper Grain Intensity", draft.paperGrainIntensity) { draft = draft.copy(paperGrainIntensity = it) }
                         StudioSliderRow("Artwork Treatment", draft.artworkTreatment) { draft = draft.copy(artworkTreatment = it) }
                         StudioToggleRow("Topographic Contour Lines", draft.topographicVisible) { draft = draft.copy(topographicVisible = it) }
+                        StudioToggleRow("Artwork-Adaptive Accent Color", draft.artworkAdaptiveAccent) { draft = draft.copy(artworkAdaptiveAccent = it) }
                     }
                 }
 

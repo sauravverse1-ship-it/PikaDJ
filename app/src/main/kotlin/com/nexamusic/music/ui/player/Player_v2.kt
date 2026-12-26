@@ -391,6 +391,15 @@ private fun PlayerV2Content(
             )
             return
         }
+        if (playerState == PlayerInternalState.QUEUE) {
+            com.nexamusic.music.ui.theme.comic.PikaComicQueueScreen(
+                playerConnection = playerConnection,
+                isPlaying = isPlaying,
+                onClose = { playerState = PlayerInternalState.COVER },
+                modifier = modifier,
+            )
+            return
+        }
     }
     // Mounted from the classic player the page has no inner transition to play (it starts on the
     // page), so lift its list in the way V2's own page change does.

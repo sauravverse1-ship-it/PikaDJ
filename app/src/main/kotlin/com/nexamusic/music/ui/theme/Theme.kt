@@ -105,20 +105,20 @@ fun NexaMusicTheme(
             fallbackAccent = themeColor,
         )
     }
-    val effectiveDark = if (pikaComicEnabled) false else (decorationSpec?.isDark ?: darkTheme)
+    val effectiveDark = if (pikaComicEnabled) comicConfig.isDarkPreset() else (decorationSpec?.isDark ?: darkTheme)
     val effectiveAccent = if (pikaComicEnabled) comicAccent else (decorationSpec?.accentColor ?: themeColor)
 
     // Keep iOS-style neutrals fixed when DEFAULT; override cleanly for Pika Comic or decoration themes.
     val iosColors = remember(effectiveDark, effectiveAccent, decorationSpec, pikaComicEnabled, comicPalette) {
         when {
-            pikaComicEnabled -> comicIosColors(comicAccent, comicPalette)
+            pikaComicEnabled -> comicIosColors(comicAccent, comicPalette, isDark = effectiveDark)
             decorationSpec != null -> decorationSpec.toIosColors()
             effectiveDark -> darkIosColors(effectiveAccent)
             else -> lightIosColors(effectiveAccent)
         }
     }
-    val baseColorScheme = remember(iosColors, pikaComicEnabled, comicAccent, comicPalette) {
-        if (pikaComicEnabled) comicMaterialColorScheme(comicAccent, comicPalette) else iosColorScheme(iosColors)
+    val baseColorScheme = remember(iosColors, pikaComicEnabled, comicAccent, comicPalette, effectiveDark) {
+        if (pikaComicEnabled) comicMaterialColorScheme(comicAccent, comicPalette, isDark = effectiveDark) else iosColorScheme(iosColors)
     }
 
     val (appTextColorInt) = rememberPreference(AppTextColorKey, defaultValue = 0)

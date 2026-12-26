@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -45,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,13 +55,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import androidx.navigation.NavController
+import androidx.palette.graphics.Palette
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.nexamusic.music.constants.AudioEffectStyleKey
 import com.nexamusic.music.extensions.togglePlayPause
 import com.nexamusic.music.extensions.toggleRepeatMode
@@ -69,8 +77,11 @@ import com.nexamusic.music.playback.audio.AudioEffectStyle
 import com.nexamusic.music.ui.component.BottomSheetState
 import com.nexamusic.music.ui.component.SoundEffectsDialog
 import com.nexamusic.music.utils.rememberPreference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * **PIKA DJ — COMIC UNIVERSE 2.0** Full-Bleed Player.
@@ -95,8 +106,11 @@ fun PikaComicPlayer(
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
     val repeatMode by playerConnection.repeatMode.collectAsState()
+    val djState by playerConnection.djRemixController.state.collectAsState()
     val (effectStyleId) = rememberPreference(AudioEffectStyleKey, AudioEffectStyle.NONE.id)
     val activeEffect = remember(effectStyleId) { AudioEffectStyle.fromId(effectStyleId) }
 
@@ -104,6 +118,30 @@ fun PikaComicPlayer(
     var durationMs by remember { mutableLongStateOf(playerConnection.player.duration.takeIf { it > 0 } ?: (mediaMetadata.duration * 1000L)) }
     var showMenu by remember { mutableStateOf(false) }
     var showSoundEffects by remember { mutableStateOf(false) }
+    var adaptiveAccent by remember(mediaMetadata.id) { mutableStateOf<Color?>(null) }
+
+    // Sample editorial dominant accent directly from the album cover when enabled in Studio
+    LaunchedEffect(mediaMetadata.id, mediaMetadata.thumbnailUrl, config.artworkAdaptiveAccent) {
+        if (!config.artworkAdaptiveAccent || mediaMetadata.thumbnailUrl.isNullOrBlank()) {
+            adaptiveAccent = null
+            return@LaunchedEffect
+        }
+        val sampled = withContext(Dispatchers.IO) {
+            runCatching {
+                val loader = ImageLoader(context)
+                val req = ImageRequest.Builder(context)
+                    .data(mediaMetadata.thumbnailUrl)
+                    .allowHardware(false)
+                    .size(160)
+                    .build()
+                val bmp = loader.execute(req).image?.toBitmap() ?: return@runCatching null
+                val p = Palette.from(bmp).generate()
+                val argb = p.getVibrantColor(p.getMutedColor(p.getDominantColor(0)))
+                if (argb != 0) Color(argb) else null
+            }.getOrNull()
+        }
+        adaptiveAccent = sampled
+    }
 
     LaunchedEffect(mediaMetadata.id, isPlaying) {
         while (isActive) {
@@ -115,7 +153,8 @@ fun PikaComicPlayer(
     }
 
     val isSecondaryPlate = remember(mediaMetadata.id) { (mediaMetadata.id.hashCode() and 1) != 0 }
-    val heroTint = if (isSecondaryPlate) palette.blue else palette.red
+    val heroTint = adaptiveAccent ?: if (isSecondaryPlate) palette.blue else palette.red
+    val duotoneFilter = remember(config.artworkTreatment) { createComicDuotoneFilter(config.artworkTreatment) }
     val artistLine = remember(mediaMetadata.artists) {
         mediaMetadata.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
     }
@@ -140,6 +179,7 @@ fun PikaComicPlayer(
                 model = mediaMetadata.thumbnailUrl,
                 contentDescription = mediaMetadata.title,
                 contentScale = ContentScale.Crop,
+                colorFilter = duotoneFilter,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -316,6 +356,22 @@ fun PikaComicPlayer(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text("Share Issue Cover", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.red) },
+                                onClick = {
+                                    showMenu = false
+                                    scope.launch {
+                                        shareComicIssueCover(
+                                            context = context,
+                                            title = mediaMetadata.title,
+                                            artist = artistLine,
+                                            artworkUrl = mediaMetadata.thumbnailUrl,
+                                            palette = palette.copy(red = heroTint),
+                                        )
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Comic Universe Studio", fontWeight = FontWeight.Bold, color = palette.ink) },
                                 leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = palette.blue) },
                                 onClick = {
@@ -368,6 +424,7 @@ fun PikaComicPlayer(
                     isPlaying = isPlaying,
                     playIcon = Icons.Rounded.PlayArrow,
                     pauseIcon = Icons.Rounded.Pause,
+                    bpm = djState.deckA.bpm.takeIf { it > 40f },
                     onClick = { playerConnection.player.togglePlayPause() },
                 )
                 ComicCircularControl(

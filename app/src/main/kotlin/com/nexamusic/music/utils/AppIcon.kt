@@ -59,6 +59,7 @@ enum class AppIcon(
     CHRISTMAS("christmas", ".LauncherChristmas", AppIconCategory.THEMED, R.drawable.ic_pika_bg_christmas, R.drawable.ic_pika_fg_christmas, R.string.app_icon_christmas),
     EMERALD("emerald", ".LauncherEmerald", AppIconCategory.THEMED, R.drawable.ic_pika_bg_emerald, R.drawable.ic_pika_fg_emerald, R.string.app_icon_emerald),
     GOLD("gold", ".LauncherGold", AppIconCategory.THEMED, R.drawable.ic_pika_bg_gold, R.drawable.ic_pika_fg_gold, R.string.app_icon_gold),
+    COMIC("comic", ".LauncherComic", AppIconCategory.THEMED, R.drawable.ic_pika_comic_bg, R.drawable.ic_pika_comic_fg, R.string.app_icon_comic),
     ;
 
     companion object {
