@@ -231,20 +231,20 @@ enum class ComicAnimationMode(val label: String) {
 @Immutable
 data class ComicUniverseConfig(
     val preset: ComicPreset = ComicPreset.CLASSIC_RED,
-    val textureIntensity: Float = 0.55f,
-    val halftoneDensity: Float = 0.50f,
-    val paperGrainIntensity: Float = 0.45f,
-    val inkThicknessDp: Float = 2.0f,
-    val borderIrregularity: Float = 0.35f,
-    val artworkTreatment: Float = 0.50f,
+    val textureIntensity: Float = 0.25f,
+    val halftoneDensity: Float = 0.22f,
+    val paperGrainIntensity: Float = 0.22f,
+    val inkThicknessDp: Float = 1.6f,
+    val borderIrregularity: Float = 0.15f,
+    val artworkTreatment: Float = 0.15f,
     val bgStyle: ComicBgStyle = ComicBgStyle.IVORY_PAPER,
     val customAccentArgb: Int = 0, // 0 = follow preset accent
     val displayFont: ComicDisplayFont = ComicDisplayFont.BBH_BARTLE,
     val secondaryFont: ComicSecondaryFont = ComicSecondaryFont.SCRIPT_CURSIVE,
     val animationMode: ComicAnimationMode = ComicAnimationMode.SUBTLE,
-    val shadowIntensity: Float = 0.55f,
-    val topographicVisible: Boolean = true,
-    val decorationsVisible: Boolean = true,
+    val shadowIntensity: Float = 0.20f,
+    val topographicVisible: Boolean = false,
+    val decorationsVisible: Boolean = false,
 ) {
     fun resolvePalette(): PikaComicPalette {
         val accent = if (customAccentArgb != 0) Color(customAccentArgb) else preset.accent

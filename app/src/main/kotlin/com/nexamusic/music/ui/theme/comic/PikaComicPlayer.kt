@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -72,10 +73,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 /**
- * **PIKA DJ — COMIC UNIVERSE 2.0** Full-Screen Music Player.
- * Dramatic manga-framed upper artwork plate contrasted against a quiet,
- * warm ivory editorial paper lower section with generous negative space,
- * cached print textures, film-strip seek bar, and custom ink controls.
+ * **PIKA DJ — COMIC UNIVERSE 2.0** Full-Bleed Player.
+ * Follows the exact proportions and calm hierarchy of PikaDJ's native Full-Bleed
+ * (`Player_v2` HERO) player — uninterrupted edge-to-edge album artwork with smooth
+ * bottom fade, overlay grab handle, inline Title/Artist/Like/More row, signature
+ * Film-Strip Seek Bar, and subtle editorial halftone/paper grain seamlessly integrated.
  */
 @Composable
 fun PikaComicPlayer(
@@ -110,268 +112,213 @@ fun PikaComicPlayer(
         }
     }
 
-    // Alternate primary accent / secondary manga plate deterministically per track
     val isSecondaryPlate = remember(mediaMetadata.id) { (mediaMetadata.id.hashCode() and 1) != 0 }
-    val heroPlateColor = if (isSecondaryPlate) palette.blue else palette.red
+    val heroTint = if (isSecondaryPlate) palette.blue else palette.red
     val artistLine = remember(mediaMetadata.artists) {
         mediaMetadata.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
     }
-    val stroke = config.inkThicknessDp.coerceIn(1.5f, 3.6f).dp
-    val paperGrain = (0.04f * config.paperGrainIntensity * config.textureIntensity).coerceIn(0f, 0.1f)
-    val htAlpha = (0.05f * config.halftoneDensity * config.textureIntensity).coerceIn(0f, 0.12f)
+    val stroke = config.inkThicknessDp.coerceIn(1.4f, 2.6f).dp
+    val subtleGrain = (0.03f * config.paperGrainIntensity * config.textureIntensity).coerceIn(0f, 0.07f)
+    val subtleHt = (0.045f * config.halftoneDensity * config.textureIntensity).coerceIn(0f, 0.11f)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.paper)
-            .comicPaperGrain(inkColor = palette.ink, intensity = paperGrain),
+            .background(palette.paper),
     ) {
-        // Upper dramatic illustrated artwork plate
+        // 1. Uninterrupted Full-Bleed album artwork (top 68%, behind status bar — exact HERO look)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(0.51f)
-                .background(heroPlateColor)
-                .then(
-                    if (config.textureIntensity > 0.05f) {
-                        Modifier.comicScreentonePattern(
-                            lineColor = palette.deepInk.copy(alpha = 0.14f * config.textureIntensity),
-                            spacingDp = 6.dp,
-                        )
-                    } else Modifier
-                )
-                .then(
-                    if (config.topographicVisible) {
-                        Modifier.comicTopographicContours(
-                            lineColor = palette.paper.copy(alpha = 0.14f),
-                            lineCount = 6,
-                        )
-                    } else Modifier
-                )
-                .then(
-                    if (config.halftoneDensity > 0.05f) {
-                        Modifier.comicHalftoneBackground(
-                            dotColor = palette.deepInk.copy(alpha = 0.28f * config.halftoneDensity * config.artworkTreatment),
-                            spacingDp = 9.dp,
-                            dotRadiusDp = 1.6.dp,
-                            gradientDensity = true,
-                        )
-                    } else Modifier
-                ),
+                .fillMaxSize(0.68f)
+                .align(Alignment.TopCenter)
+                .background(heroTint),
         ) {
-            // Framed actual album artwork (never replaced with fake illustrations)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 18.dp, end = 18.dp, top = 74.dp, bottom = 20.dp)
-                    .then(
-                        if (config.decorationsVisible) {
-                            Modifier.comicRegistrationTicks(
-                                color = palette.paper.copy(alpha = 0.7f),
-                                tickLengthDp = 10.dp,
-                                insetDp = 0.dp,
-                            )
-                        } else Modifier
-                    ),
-            ) {
-                AsyncImage(
-                    model = mediaMetadata.thumbnailUrl,
-                    contentDescription = mediaMetadata.title,
-                    contentScale = ContentScale.Crop,
+            AsyncImage(
+                model = mediaMetadata.thumbnailUrl,
+                contentDescription = mediaMetadata.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // Optional subtle comic print tint when user raises Artwork Treatment in Studio
+            if (config.artworkTreatment > 0.25f) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(if (config.decorationsVisible) 6.dp else 0.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .border(stroke + 1.dp, palette.deepInk, RoundedCornerShape(5.dp)),
+                        .background(heroTint.copy(alpha = 0.14f * (config.artworkTreatment - 0.25f)))
                 )
             }
 
-            // Delicate vertical edge vignette for editorial depth
+            // Optional fine halftone print gradient strictly along lower fade edge
+            if (subtleHt > 0.008f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .comicHalftoneBackground(
+                            dotColor = palette.deepInk.copy(alpha = subtleHt * 1.4f),
+                            spacingDp = 9.dp,
+                            dotRadiusDp = 1.2.dp,
+                            gradientDensity = true,
+                        )
+                )
+            }
+
+            // Exact Full-Bleed smooth gradient overlay: light top scrim + silky ivory bottom melt
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to heroPlateColor.copy(alpha = 0.42f * config.artworkTreatment),
-                            0.28f to Color.Transparent,
-                            0.82f to Color.Transparent,
-                            1f to palette.deepInk.copy(alpha = 0.30f * config.artworkTreatment),
+                            0.00f to palette.deepInk.copy(alpha = 0.34f),
+                            0.16f to Color.Transparent,
+                            0.50f to Color.Transparent,
+                            0.74f to palette.paper.copy(alpha = 0.52f),
+                            0.89f to palette.paper.copy(alpha = 0.92f),
+                            1.00f to palette.paper,
                         )
                     )
             )
 
-            // Header bar: minimize circle, black NOW PLAYING banner, overflow circle
-            Row(
+            // Native Player_v2-style top overlay grab handle + optional subtle effect stamp
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(top = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ComicCircularControl(
-                    icon = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = "Minimize player",
-                    onClick = { state.collapseSoft() },
-                    size = 42.dp,
-                    iconSize = 24.dp,
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.5.dp)
+                        .clip(CircleShape)
+                        .background(palette.paper.copy(alpha = 0.85f))
+                        .border(0.8.dp, palette.deepInk.copy(alpha = 0.45f), CircleShape)
+                        .clickable { state.collapseSoft() }
                 )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
+                if (activeEffect != AudioEffectStyle.NONE) {
                     ComicLabel(
-                        text = if (isPlaying) "NOW PLAYING" else "PAUSED",
-                        rotationDegrees = -1.6f,
-                        dotColor = if (isPlaying) palette.red else palette.inkGrey,
+                        text = activeEffect.title,
+                        rotationDegrees = 0f,
+                        backgroundColor = palette.red,
+                        textColor = palette.paper,
+                        dotColor = palette.paper,
                     )
-                    if (activeEffect != AudioEffectStyle.NONE) {
-                        ComicLabel(
-                            text = activeEffect.title,
-                            rotationDegrees = 1.4f,
-                            backgroundColor = palette.red,
-                            textColor = palette.paper,
-                        )
-                    }
-                }
-
-                Box {
-                    ComicCircularControl(
-                        icon = Icons.Rounded.MoreHoriz,
-                        contentDescription = "More options",
-                        onClick = { showMenu = true },
-                        size = 42.dp,
-                        iconSize = 22.dp,
-                    )
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        modifier = Modifier
-                            .background(palette.paper)
-                            .border(stroke, palette.deepInk, RoundedCornerShape(6.dp)),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("DJ Remix Console", fontWeight = FontWeight.Bold, color = palette.ink) },
-                            leadingIcon = { Icon(Icons.Rounded.Tune, null, tint = palette.ink) },
-                            onClick = {
-                                showMenu = false
-                                navController.navigate("dj_console")
-                                state.collapseSoft()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Sound Effects (${activeEffect.title})", fontWeight = FontWeight.Bold, color = palette.ink) },
-                            leadingIcon = { Icon(Icons.Rounded.Equalizer, null, tint = palette.red) },
-                            onClick = {
-                                showMenu = false
-                                showSoundEffects = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Equalizer", fontWeight = FontWeight.Bold, color = palette.ink) },
-                            leadingIcon = { Icon(Icons.Rounded.Equalizer, null, tint = palette.ink) },
-                            onClick = {
-                                showMenu = false
-                                navController.navigate("settings/equalizer")
-                                state.collapseSoft()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Comic Universe Studio", fontWeight = FontWeight.Bold, color = palette.ink) },
-                            leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = palette.blue) },
-                            onClick = {
-                                showMenu = false
-                                navController.navigate("settings/appearance/comic")
-                                state.collapseSoft()
-                            },
-                        )
-                    }
                 }
             }
-
-            // Crisp editorial panel divider rule separating artwork from ivory lower sheet
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(stroke + 1.5.dp)
-                    .background(palette.deepInk)
-            )
         }
 
-        // Lower quiet ivory paper editorial control sheet
+        // 2. Native Player_v2-style lower controls fused with Comic Universe 2.0 typography & textures
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(0.49f)
-                .background(palette.paper)
-                .comicPaperGrain(inkColor = palette.ink, intensity = paperGrain)
-                .then(
-                    if (htAlpha > 0.004f) {
-                        Modifier.comicHalftoneBackground(
-                            dotColor = palette.ink.copy(alpha = htAlpha),
-                            spacingDp = 10.dp,
-                            dotRadiusDp = 1.0.dp,
-                        )
-                    } else Modifier
-                )
-                .then(
-                    if (config.topographicVisible) {
-                        Modifier.comicTopographicContours(
-                            lineColor = palette.ink.copy(alpha = 0.04f),
-                            lineCount = 5,
-                            topOffsetFraction = 0.12f,
-                            seed = 7,
-                        )
-                    } else Modifier
-                )
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .align(Alignment.BottomCenter)
+                .comicPaperGrain(inkColor = palette.ink, intensity = subtleGrain)
+                .padding(horizontal = 24.dp)
+                .padding(top = 4.dp, bottom = 14.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            // Track Title + STARRING Artist + Favourite Circle
+            // Exact Player_v2 header row: Title + Artist (left) · Like + More (right)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
                     modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    ComicDisplayText(
-                        text = mediaMetadata.title,
-                        fontSize = 22f,
+                    Text(
+                        text = mediaMetadata.title.uppercase(),
+                        fontFamily = config.displayFont.toFontFamily(),
+                        fontWeight = FontWeight.Black,
+                        fontSize = 22.sp,
+                        lineHeight = 25.sp,
+                        letterSpacing = (-0.4).sp,
                         color = palette.ink,
-                        shadowColor = palette.paperGrey,
-                        maxLines = 2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ComicLabel(text = "STARRING", rotationDegrees = -1.2f)
-                        ComicScriptText(
-                            text = artistLine,
-                            fontSize = 17.5f,
-                            color = palette.ink,
-                            maxLines = 1,
-                        )
-                    }
+                    ComicScriptText(
+                        text = artistLine,
+                        fontSize = 18.5f,
+                        color = palette.inkGrey,
+                        maxLines = 1,
+                    )
                 }
 
-                ComicCircularControl(
-                    icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "Favourite",
-                    onClick = { playerConnection.toggleLike() },
-                    size = 46.dp,
-                    iconSize = 22.dp,
-                    active = isLiked,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ComicCircularControl(
+                        icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Favourite",
+                        onClick = { playerConnection.toggleLike() },
+                        size = 38.dp,
+                        iconSize = 19.dp,
+                        borderWidth = stroke,
+                        shadowOffset = (config.shadowIntensity * 2f).dp,
+                        active = isLiked,
+                    )
+                    Box {
+                        ComicCircularControl(
+                            icon = Icons.Rounded.MoreHoriz,
+                            contentDescription = "More options",
+                            onClick = { showMenu = true },
+                            size = 38.dp,
+                            iconSize = 19.dp,
+                            borderWidth = stroke,
+                            shadowOffset = (config.shadowIntensity * 2f).dp,
+                        )
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                            modifier = Modifier
+                                .background(palette.paper)
+                                .border(stroke, palette.deepInk, RoundedCornerShape(8.dp)),
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("DJ Remix Console", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                leadingIcon = { Icon(Icons.Rounded.Tune, null, tint = palette.ink) },
+                                onClick = {
+                                    showMenu = false
+                                    navController.navigate("dj_console")
+                                    state.collapseSoft()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Sound Effects (${activeEffect.title})", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                leadingIcon = { Icon(Icons.Rounded.Equalizer, null, tint = palette.red) },
+                                onClick = {
+                                    showMenu = false
+                                    showSoundEffects = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Equalizer", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                leadingIcon = { Icon(Icons.Rounded.Equalizer, null, tint = palette.ink) },
+                                onClick = {
+                                    showMenu = false
+                                    navController.navigate("settings/equalizer")
+                                    state.collapseSoft()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Comic Universe Studio", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = palette.blue) },
+                                onClick = {
+                                    showMenu = false
+                                    navController.navigate("settings/appearance/comic")
+                                    state.collapseSoft()
+                                },
+                            )
+                        }
+                    }
+                }
             }
 
-            // Signature Film-Strip Seek Bar
+            // Signature Film-Strip Seek Bar (sleek editorial progress)
             ComicFilmStripSeekBar(
                 positionMs = positionMs,
                 durationMs = durationMs,
@@ -381,7 +328,7 @@ fun PikaComicPlayer(
                 },
             )
 
-            // Playback controls: Shuffle • Prev • Hero Play/Pause • Next • Repeat
+            // Balanced transport controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -391,8 +338,10 @@ fun PikaComicPlayer(
                     icon = Icons.Rounded.Shuffle,
                     contentDescription = "Shuffle",
                     onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled },
-                    size = 40.dp,
+                    size = 38.dp,
                     iconSize = 18.dp,
+                    borderWidth = 1.3.dp,
+                    shadowOffset = 0.dp,
                     active = shuffleModeEnabled,
                 )
                 ComicCircularControl(
@@ -401,6 +350,8 @@ fun PikaComicPlayer(
                     onClick = { playerConnection.seekToPrevious() },
                     size = 48.dp,
                     iconSize = 26.dp,
+                    borderWidth = stroke,
+                    shadowOffset = (config.shadowIntensity * 2.2f).dp,
                 )
                 ComicHeroPlayButton(
                     isPlaying = isPlaying,
@@ -414,58 +365,45 @@ fun PikaComicPlayer(
                     onClick = { playerConnection.seekToNext() },
                     size = 48.dp,
                     iconSize = 26.dp,
+                    borderWidth = stroke,
+                    shadowOffset = (config.shadowIntensity * 2.2f).dp,
                 )
                 ComicCircularControl(
                     icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                     contentDescription = "Repeat",
                     onClick = { playerConnection.player.toggleRepeatMode() },
-                    size = 40.dp,
+                    size = 38.dp,
                     iconSize = 18.dp,
+                    borderWidth = 1.3.dp,
+                    shadowOffset = 0.dp,
                     active = repeatMode != Player.REPEAT_MODE_OFF,
                 )
             }
 
-            // Organic outlined bottom paper toolbar: Lyrics · Queue · DJ · FX · EQ
-            ComicPaperSurface(
-                modifier = Modifier.fillMaxWidth(),
-                backgroundColor = palette.vintagePaper,
-                shadowOffset = (config.shadowIntensity * 3f).dp,
-                borderWidth = stroke,
-                cornerRadius = 10.dp,
-                halftoneAlpha = 0.03f,
+            // Native Player_v2-style bottom action row: Lyrics · DJ · FX · EQ · Queue
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ComicToolbarChip(Icons.Rounded.Lyrics, "Lyrics", onClick = onOpenLyrics)
-                    ComicToolbarChip(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", onClick = onOpenQueue)
-                    ComicToolbarChip(
-                        Icons.Rounded.Tune,
-                        "DJ",
-                        onClick = {
-                            navController.navigate("dj_console")
-                            state.collapseSoft()
-                        },
-                    )
-                    ComicToolbarChip(
-                        Icons.Rounded.Equalizer,
-                        if (activeEffect != AudioEffectStyle.NONE) activeEffect.title.take(6) else "FX",
-                        highlighted = activeEffect != AudioEffectStyle.NONE,
-                        onClick = { showSoundEffects = true },
-                    )
-                    ComicToolbarChip(
-                        Icons.Rounded.Equalizer,
-                        "EQ",
-                        onClick = {
-                            navController.navigate("settings/equalizer")
-                            state.collapseSoft()
-                        },
-                    )
-                }
+                ComicFooterAction(Icons.Rounded.Lyrics, "Lyrics", onClick = onOpenLyrics)
+                ComicFooterAction(Icons.Rounded.Tune, "DJ", onClick = {
+                    navController.navigate("dj_console")
+                    state.collapseSoft()
+                })
+                ComicFooterAction(
+                    Icons.Rounded.Equalizer,
+                    if (activeEffect != AudioEffectStyle.NONE) activeEffect.title.take(6) else "FX",
+                    active = activeEffect != AudioEffectStyle.NONE,
+                    onClick = { showSoundEffects = true },
+                )
+                ComicFooterAction(Icons.Rounded.Equalizer, "EQ", onClick = {
+                    navController.navigate("settings/equalizer")
+                    state.collapseSoft()
+                })
+                ComicFooterAction(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", onClick = onOpenQueue)
             }
         }
     }
@@ -476,18 +414,16 @@ fun PikaComicPlayer(
 }
 
 @Composable
-private fun ComicToolbarChip(
+private fun ComicFooterAction(
     icon: ImageVector,
     label: String,
-    highlighted: Boolean = false,
+    active: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (highlighted) palette.red else Color.Transparent)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -496,17 +432,17 @@ private fun ComicToolbarChip(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (highlighted) palette.paper else palette.deepInk,
-            modifier = Modifier.size(19.dp),
+            tint = if (active) palette.red else palette.ink.copy(alpha = 0.82f),
+            modifier = Modifier.size(20.dp),
         )
         Text(
             text = label,
-            fontFamily = config.secondaryFont.toFontFamily(),
-            fontStyle = config.secondaryFont.defaultStyle(),
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            color = if (highlighted) palette.paper else palette.ink,
+            fontFamily = PikaComicTokens.BodyFont,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+            fontSize = 10.sp,
+            color = if (active) palette.red else palette.inkGrey,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
