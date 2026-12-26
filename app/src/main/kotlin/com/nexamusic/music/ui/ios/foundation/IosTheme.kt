@@ -75,7 +75,6 @@ fun IosTheme(
     overrideColors: IosColors? = null,
     typography: IosTypography = iosTypography(),
     backdrop: Backdrop? = LocalIosBackdrop.current,
-    overrideColors: IosColors? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = remember(darkTheme, accent, overrideColors) {
