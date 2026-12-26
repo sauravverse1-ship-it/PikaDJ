@@ -727,10 +727,15 @@ fun ComicFilmStripSeekBar(
                     cap = StrokeCap.Round,
                 )
 
-                // Clean solid ivory circular thumb (exact reference screenshot match)
+                // Crisp ivory circular thumb with signature PikaDJ accent core dot
                 drawCircle(
                     color = palette.paper,
-                    radius = 8.2.dp.toPx(),
+                    radius = 8.4.dp.toPx(),
+                    center = Offset(thumbX, trackY),
+                )
+                drawCircle(
+                    color = palette.red,
+                    radius = 2.8.dp.toPx(),
                     center = Offset(thumbX, trackY),
                 )
             }

@@ -220,8 +220,8 @@ fun PikaComicPlayer(
         mediaMetadata.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
     }
     val subtleGrain = (0.025f * config.paperGrainIntensity * config.textureIntensity).coerceIn(0f, 0.06f)
-    val leftCut = 0.96f
-    val rightCut = 0.78f
+    val leftCut = 0.95f
+    val rightCut = 0.81f
     val panelShape = remember { DiagonalComicPanelShape(leftCut, rightCut) }
 
     // --- Crazy Comic GPU Animations (zero-lag transform layers) ---
@@ -307,10 +307,17 @@ fun PikaComicPlayer(
         sfxTick++
     }
     val burstLabel = when {
-        !isPlaying -> "PAUSED"
-        activeEffect != AudioEffectStyle.NONE -> "DROP!"
-        hasCanvasVideo -> "LIVE!"
-        else -> "BASS!"
+        !isPlaying -> "HOLD"
+        activeEffect != AudioEffectStyle.NONE -> "FX ON!"
+        hasCanvasVideo -> "CANVAS"
+        djState.deckA.bpm > 40f -> "${djState.deckA.bpm.roundToInt()}"
+        else -> "SPIN!"
+    }
+    val liveHeaderLabel = when {
+        activeEffect != AudioEffectStyle.NONE -> activeEffect.title.uppercase().take(10)
+        djState.deckA.bpm > 40f -> "${djState.deckA.bpm.roundToInt()} BPM"
+        hasCanvasVideo -> "CANVAS"
+        else -> "HI-FI"
     }
 
     Box(
@@ -355,21 +362,22 @@ fun PikaComicPlayer(
                         )
                     }
 
-                    // Bold comic color wash + cached diagonal Ben-Day halftone screen
+                    // Crisp gallery-grade wash: clear focal center for cover/Canvas, bold Ben-Day dots at edges
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0f to heroTint.copy(alpha = 0.42f),
-                                    0.65f to heroTint.copy(alpha = 0.28f),
-                                    1f to palette.deepInk.copy(alpha = 0.56f),
+                                    0f to heroTint.copy(alpha = 0.24f),
+                                    0.45f to Color.Transparent,
+                                    0.80f to heroTint.copy(alpha = 0.26f),
+                                    1f to palette.deepInk.copy(alpha = 0.52f),
                                 )
                             )
                             .comicHalftoneScreen(
-                                dotColor = heroTint.copy(alpha = 0.50f),
-                                shadowDotColor = palette.deepInk.copy(alpha = 0.36f),
-                                spacingDp = 6.dp,
+                                dotColor = heroTint.copy(alpha = 0.28f),
+                                shadowDotColor = palette.deepInk.copy(alpha = 0.20f),
+                                spacingDp = 7.dp,
                             )
                     )
 
@@ -440,22 +448,22 @@ fun PikaComicPlayer(
                         )
                 )
 
-                // Tilted zine ISSUE #02 stamp taped right over the diagonal gutter ribbon
+                // Original PikaDJ edition stamp overlapping the diagonal gutter ribbon
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 18.dp, bottom = 36.dp)
-                        .graphicsLayer { rotationZ = -8.5f }
-                        .background(palette.paper, RoundedCornerShape(3.dp))
-                        .border(2.2.dp, palette.deepInk, RoundedCornerShape(3.dp))
+                        .graphicsLayer { rotationZ = -7f }
+                        .background(palette.paper, RoundedCornerShape(4.dp))
+                        .border(2.dp, palette.deepInk, RoundedCornerShape(4.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = "ISSUE #02",
+                        text = "PIKADJ PRESS",
                         fontFamily = PikaComicTokens.BodyFont,
                         fontWeight = FontWeight.Black,
-                        fontSize = 8.5.sp,
-                        letterSpacing = 0.8.sp,
+                        fontSize = 8.sp,
+                        letterSpacing = 0.9.sp,
                         color = palette.red,
                     )
                 }
@@ -488,22 +496,22 @@ fun PikaComicPlayer(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(top = 4.dp),
                         ) {
-                            // Tilted black caption pill: CHANNEL 94 ● ON AIR (floating sticker + pulsing live lamp)
+                            // Original PikaDJ FM live broadcast badge (shows live BPM / active FX / Canvas)
                             Row(
                                 modifier = Modifier
-                                    .graphicsLayer { rotationZ = stickerAngle }
-                                    .background(palette.deepInk, RoundedCornerShape(3.dp))
+                                    .graphicsLayer { rotationZ = stickerAngle * 0.85f }
+                                    .background(palette.deepInk, RoundedCornerShape(4.dp))
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "CHANNEL 94",
+                                    text = "PIKADJ FM",
                                     fontFamily = PikaComicTokens.BodyFont,
                                     fontWeight = FontWeight.Black,
                                     fontStyle = FontStyle.Italic,
                                     fontSize = 10.5.sp,
-                                    letterSpacing = 0.5.sp,
+                                    letterSpacing = 0.6.sp,
                                     color = palette.paper,
                                 )
                                 Box(
@@ -518,11 +526,11 @@ fun PikaComicPlayer(
                                         .background(palette.red)
                                 )
                                 Text(
-                                    text = if (hasCanvasVideo) "LIVE" else "ON AIR",
+                                    text = liveHeaderLabel,
                                     fontFamily = PikaComicTokens.BodyFont,
                                     fontWeight = FontWeight.Black,
                                     fontStyle = FontStyle.Italic,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     letterSpacing = 0.5.sp,
                                     color = palette.paper,
                                 )
@@ -640,16 +648,17 @@ fun PikaComicPlayer(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (activeEffect != AudioEffectStyle.NONE) {
-                                    "NOW PLAYING: ${activeEffect.title.uppercase()}..."
-                                } else {
-                                    "MEANWHILE, ON CHANNEL 94..."
+                                text = when {
+                                    activeEffect != AudioEffectStyle.NONE -> "FX DECK • ${activeEffect.title.uppercase()}"
+                                    djState.deckA.bpm > 40f -> "NOW SPINNING • ${djState.deckA.bpm.roundToInt()} BPM"
+                                    hasCanvasVideo -> "CANVAS • LIVE SESSION"
+                                    else -> "ON THE TURNTABLE..."
                                 },
                                 fontFamily = PikaComicTokens.BodyFont,
                                 fontWeight = FontWeight.Black,
                                 fontStyle = FontStyle.Italic,
-                                fontSize = 11.sp,
-                                letterSpacing = 0.4.sp,
+                                fontSize = 10.5.sp,
+                                letterSpacing = 0.5.sp,
                                 color = palette.paper,
                             )
                         }
@@ -670,12 +679,12 @@ fun PikaComicPlayer(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Tilted heavy comic title slamming in on track change
+                // Gently angled heavy display title (cleaner readability) slamming in on track change
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            rotationZ = -1.6f
+                            rotationZ = -1.1f
                             translationX = titleSlam.value * density
                         },
                 ) {
@@ -719,17 +728,18 @@ fun PikaComicPlayer(
                     ) {
                         Box(
                             modifier = Modifier
-                                .rotate(-2.2f)
-                                .background(palette.deepInk, RoundedCornerShape(3.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                .rotate(-1.8f)
+                                .background(palette.red, RoundedCornerShape(4.dp))
+                                .border(1.6.dp, palette.deepInk, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
                             Text(
-                                text = "STARRING",
+                                text = "BY",
                                 fontFamily = PikaComicTokens.BodyFont,
                                 fontWeight = FontWeight.Black,
                                 fontStyle = FontStyle.Italic,
                                 fontSize = 10.sp,
-                                letterSpacing = 0.6.sp,
+                                letterSpacing = 0.8.sp,
                                 color = palette.paper,
                             )
                         }
@@ -966,9 +976,10 @@ private fun ComicDockAction(
     Column(
         modifier = Modifier
             .scale(scale)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) palette.red.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
