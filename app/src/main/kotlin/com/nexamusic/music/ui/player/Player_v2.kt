@@ -374,6 +374,8 @@ private fun PlayerV2Content(
                 isPlaying = isPlaying,
                 onOpenLyrics = { playerState = PlayerInternalState.LYRICS },
                 onOpenQueue = { playerState = PlayerInternalState.QUEUE },
+                canvasController = canvasVideo,
+                hasCanvasVideo = !state.isCollapsed && canvasVideo.hasRenderedCanvasFrame,
                 modifier = modifier,
             )
             return

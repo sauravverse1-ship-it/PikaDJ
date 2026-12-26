@@ -257,8 +257,8 @@ private fun AppFloatingNavBarChrome(
     val tabBarContentModifier = when {
         isComic -> Modifier
             .clip(NavBarShape)
-            .background(comicPalette.paper)
-            .border(comicConfig.inkThicknessDp.coerceIn(1.8f, 3f).dp, comicPalette.deepInk, NavBarShape)
+            .background(comicPalette.paper.copy(alpha = 0.96f))
+            .border(comicConfig.inkThicknessDp.coerceIn(1.2f, 2.0f).dp, comicPalette.deepInk.copy(alpha = 0.88f), NavBarShape)
         useGlass -> Modifier.liquidGlass(
             config = glassConfig,
             shape = NavBarShape,

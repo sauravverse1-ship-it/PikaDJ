@@ -89,6 +89,8 @@ fun PikaComicPlayer(
     isPlaying: Boolean,
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
+    canvasController: com.nexamusic.music.ui.player.CanvasVideoController? = null,
+    hasCanvasVideo: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val config = LocalComicConfig.current
@@ -140,6 +142,15 @@ fun PikaComicPlayer(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+
+            // Live Spotify / Apple Canvas video layer (stays visible on top of album art)
+            if (canvasController != null && hasCanvasVideo) {
+                com.nexamusic.music.ui.player.CanvasVideoSurface(
+                    controller = canvasController,
+                    crop = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
             // Optional subtle comic print tint when user raises Artwork Treatment in Studio
             if (config.artworkTreatment > 0.25f) {
