@@ -182,10 +182,14 @@ import com.nexamusic.music.ui.screens.Screens
 import com.nexamusic.music.ui.screens.SettingDialoge
 import com.nexamusic.music.ui.screens.settings.DarkMode
 import com.nexamusic.music.ui.screens.settings.NavigationTab
+import com.nexamusic.music.ui.theme.AppDecorationOverlay
+import com.nexamusic.music.ui.theme.AppDecorationTheme
 import com.nexamusic.music.ui.theme.AppleTokens
+import com.nexamusic.music.ui.theme.DecorationPaletteSpec
 import com.nexamusic.music.ui.theme.NexaMusicTheme
 import com.nexamusic.music.ui.theme.ForcedDarkScope
 import com.nexamusic.music.ui.theme.DefaultThemeColor
+import com.nexamusic.music.ui.theme.paletteSpec
 import com.nexamusic.music.ui.utils.LocalSharedTransitionScope
 import com.nexamusic.music.ui.utils.ShowMediaInfo
 import com.nexamusic.music.ui.utils.appBarScrollBehavior
@@ -241,11 +245,6 @@ internal fun AppRootContent(
         if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
     }
 
-    val artworkChromeDark = useDarkTheme || LocalAmbientDarkChrome.current.value
-    LaunchedEffect(artworkChromeDark) {
-        com.nexamusic.music.utils.setSystemBarAppearance(activity.window, artworkChromeDark)
-    }
-
     val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
     val pureBlack = remember(pureBlackEnabled, useDarkTheme) {
         pureBlackEnabled && useDarkTheme
@@ -254,11 +253,65 @@ internal fun AppRootContent(
     // Keep artwork tint local so track changes do not recompute the app theme.
     val (selectedThemeColorInt) = rememberPreference(SelectedThemeColorKey, defaultValue = DefaultThemeColor.toArgb())
     val themeColor = Color(selectedThemeColorInt)
+    val decorationTheme by rememberEnumPreference(
+        com.nexamusic.music.constants.AppDecorationThemeKey,
+        defaultValue = AppDecorationTheme.CHRISTMAS,
+    )
+    val (ambientDecorationsEnabled) = rememberPreference(
+        com.nexamusic.music.constants.AmbientDecorationsEnabledKey,
+        defaultValue = true,
+    )
+    val (paperLightMode) = rememberPreference(
+        com.nexamusic.music.constants.PaperLightModeKey,
+        defaultValue = true,
+    )
+    val (lowEndPerformanceMode) = rememberPreference(
+        com.nexamusic.music.constants.LowEndPerformanceModeKey,
+        defaultValue = false,
+    )
+    val (themeTouchAnimationsEnabled) = rememberPreference(
+        com.nexamusic.music.constants.ThemeTouchAnimationsEnabledKey,
+        defaultValue = true,
+    )
+    val (thermalGuardEnabled) = rememberPreference(
+        com.nexamusic.music.constants.ThermalGuardEnabledKey,
+        defaultValue = true,
+    )
+    LaunchedEffect(thermalGuardEnabled) {
+        com.nexamusic.music.utils.ThermalGuard.setEnabled(activity, thermalGuardEnabled)
+    }
+    val paperTextureStyle by rememberEnumPreference(
+        com.nexamusic.music.constants.PaperTextureStyleKey,
+        defaultValue = com.nexamusic.music.ui.theme.PaperTextureStyle.DOT_GRID,
+    )
+    val decorationIntensity by rememberEnumPreference(
+        com.nexamusic.music.constants.DecorationIntensityKey,
+        defaultValue = com.nexamusic.music.ui.theme.DecorationIntensity.BALANCED,
+    )
+    val resolvedDecorationSpec: DecorationPaletteSpec? = remember(decorationTheme, useDarkTheme, pureBlack, paperLightMode, themeColor) {
+        decorationTheme.paletteSpec(
+            darkTheme = useDarkTheme,
+            pureBlack = pureBlack,
+            paperLightMode = paperLightMode,
+            fallbackAccent = themeColor,
+        )
+    }
+
+    val effectiveAppDark = resolvedDecorationSpec?.isDark ?: useDarkTheme
+    val artworkChromeDark = effectiveAppDark || LocalAmbientDarkChrome.current.value
+    LaunchedEffect(artworkChromeDark) {
+        com.nexamusic.music.utils.setSystemBarAppearance(activity.window, artworkChromeDark)
+    }
 
     NexaMusicTheme(
         darkTheme = useDarkTheme,
         pureBlack = pureBlack,
         themeColor = themeColor,
+        decorationTheme = decorationTheme,
+        paperLightMode = paperLightMode,
+        lowEndPerformance = lowEndPerformanceMode,
+        paperTextureStyle = paperTextureStyle,
+        decorationIntensity = decorationIntensity,
     ) {
         val (appBackgroundColorInt) = rememberPreference(AppBackgroundColorKey, defaultValue = 0)
         BoxWithConstraints(
@@ -330,8 +383,13 @@ internal fun AppRootContent(
             val glassConfigState = rememberGlassConfigState(artworkChromeDark)
             val glassEffectConfig = glassConfigState.config
             val darkGlassEffectConfig = rememberGlassConfigState(artworkChromeDark = true).config
-            // Gate backdrop capture once for devices that cannot render glass.
-            val glassAllowed = isGlassAllowed()
+            val thermalPaused by com.nexamusic.music.utils.ThermalGuard.pauseDecorative.collectAsStateWithLifecycle()
+            // Gate backdrop capture once for devices that cannot render glass, low-end performance mode, thermal throttling, or solid paper mode.
+            val glassAllowed = isGlassAllowed() &&
+                !lowEndPerformanceMode &&
+                !thermalPaused &&
+                decorationTheme != AppDecorationTheme.PINTEREST_PAPER &&
+                decorationTheme != AppDecorationTheme.NEO_PAPER
 
             // Share one blurred backdrop across glass surfaces to avoid duplicate effect passes.
             val glassPoolBackdrop = rememberGlassPool()
@@ -1437,6 +1495,21 @@ internal fun AppRootContent(
                     )
                 }
                 com.nexamusic.music.ui.player.FullscreenVideoOverlay(fullscreenVideo)
+                val lowRam = com.nexamusic.music.ui.component.isLowRamDevice()
+                val imeVisible = WindowInsets.isImeVisible
+                if (!com.nexamusic.music.ui.theme.comic.LocalPikaComicEnabled.current) {
+                    com.nexamusic.music.ui.theme.AppDecorationOverlay(
+                        theme = decorationTheme,
+                        spec = resolvedDecorationSpec,
+                        ambientEnabled = ambientDecorationsEnabled,
+                        lowEndPerformance = lowEndPerformanceMode || imeVisible || thermalPaused,
+                        paperTextureStyle = paperTextureStyle,
+                        intensity = decorationIntensity,
+                        lowRamDevice = lowRam,
+                        touchAnimationsEnabled = themeTouchAnimationsEnabled,
+                        modifier = Modifier.zIndex(50f),
+                    )
+                }
             }
         }
     }

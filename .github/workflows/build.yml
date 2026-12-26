@@ -128,7 +128,15 @@ jobs:
           - **Standard APK:** \`${APK_FILE}\` — Package \`com.pikadj.music\`
           - **Origin Island Version APK:** \`${OI_APK}\` — Package \`com.netease.cloudmusic\` (for **OriginOS Island** live-activity support)
 
-          ### 🆕 Pika Comic — Universal Edition Theme
+          ### 🚀 Full PikaMusic v1.0.0.47 → v1.0.0.98 Feature Sync
+          - 🎬 **BitChord Fullscreen Canvas** — Tap-to-expand edge-to-edge animated Canvas with live Haze bottom blur, \`SlidingPlayerDeck\`, and seamless lyrics blur backdrop
+          - ❄️ **Seasonal, Anime & Paper Decoration Themes** — Added Winter, Christmas, Pinterest/Ivory Paper, and 6 anime/frost themes (**Rem & Ram**, **Void**, **Comet**, **FrostyCarol**, **DeathNote**, **AoT**) with paper textures, corner stickers, side rails, and non-blocking touch bursts
+          - ⚙️ **Modernized Settings Hub** — 2×2 studio grid, quick-jump chips, compact toggles, hub subtitles, and 2-column seekbar picker
+          - 📊 **10 Seekbar Styles & Audio Pipeline Inspector** — All 10 seekbar styles wired into Player V2 with live DAC capability readout
+          - 🎨 **20 New 3D App Icons** — Full adaptive launcher icon switcher inside Appearance Settings (PikaDJ default icon preserved)
+          - 🔥 **ThermalGuard & 120 FPS Lyrics** — New ThermalGuard toggle, zero-allocation draw-phase rendering, collapsible volume slider spacing, and theme-tinted transport controls
+
+          ### 🆕 Pika Comic — Universal Edition Theme (PikaDJ Exclusive)
           - 📰 Exclusive **Pika Comic — Universal Edition** theme inside **Settings → Appearance → Themes** (\`SPECIAL EDITION\` card, Live Preview modal & instant toggle)
           - 🎨 Full comic-book transformation: warm ivory paper surfaces, bold ink outlines, halftone textures, Pop Red / Midnight Blue framing, custom comic player & mini-player, and film-strip seek bar
           - ⚡ **Zero-Lag Optimization** — Halftone patterns are now GPU-cached using \`drawWithCache\` + tiled \`ImageShader\` (single draw call per surface) for silky-smooth 60/120 FPS performance

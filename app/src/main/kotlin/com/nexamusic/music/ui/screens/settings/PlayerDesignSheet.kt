@@ -258,8 +258,8 @@ fun ColumnScope.PlayerDesignSheetContent(onMoreOptions: () -> Unit) {
                         }
                     }
                 }
-                // Both Apple Music designs draw Apple's own progress bar, so the styles only apply to the classic ones.
-                if (classic) OptionSection("Seek bar") {
+                // Allow choosing seek bar style across all player designs.
+                OptionSection("Seek bar") {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(14.dp),
@@ -577,6 +577,12 @@ private fun sliderLabelFor(style: SliderStyle) = when (style) {
     SliderStyle.WAVY -> "Wavy"
     SliderStyle.SLIM -> "Slim"
     SliderStyle.WAVEFORM -> "Waveform"
+    SliderStyle.REZERO_CLOCK -> "Silver Astral"
+    SliderStyle.SLAYER_BLADE -> "Hinokami Blade"
+    SliderStyle.LIQUID_GLASS -> "Liquid Glass"
+    SliderStyle.NEO_PAPER -> "Neo Paper"
+    SliderStyle.NEON_PULSE -> "Neon Pulse"
+    SliderStyle.VINYL_NEEDLE -> "Vinyl Needle"
 }
 
 @Suppress("unused")

@@ -5,20 +5,32 @@
 
 package com.nexamusic.music.ui.player
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.nexamusic.music.constants.LowEndPerformanceModeKey
+import com.nexamusic.music.ui.component.BlurredBackdropImage
 import com.nexamusic.music.ui.utils.resize
+import com.nexamusic.music.utils.ThermalGuard
+import com.nexamusic.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -148,9 +160,65 @@ fun NowPlayingBackground(
         tween(transitionMillis),
         label = "nowPlayingBottom",
     )
+    val (lowEndMode) = rememberPreference(LowEndPerformanceModeKey, false)
+    val thermalPaused by ThermalGuard.pauseDecorative.collectAsStateWithLifecycle()
+    val blurModel = videoLook?.representative ?: artworkUrl
+    val useArtworkBlur = blurModel != null && !lowEndMode && !thermalPaused
+
+    val vividFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.38f) })
+    }
+
     // Colours read in the draw phase: a track change redraws, never recomposes.
-    Box(modifier.drawBehind {
-        drawRect(if (hero) Brush.verticalGradient(0f to top, 0.62f to top, 1f to bottom)
-            else Brush.verticalGradient(0f to top, 0.606f to top, 1f to bottom))
-    })
+    Box(
+        modifier.drawBehind {
+            drawRect(
+                if (hero) Brush.verticalGradient(0f to top, 0.62f to top, 1f to bottom)
+                else Brush.verticalGradient(0f to top, 0.606f to top, 1f to bottom)
+            )
+        }
+    ) {
+        if (useArtworkBlur) {
+            // Match reference Hero look: vivid, saturated artwork blur bleeding down from the
+            // middle behind the title, seek bar, and transport buttons so real colour pools glow
+            // behind the Play button instead of flattening into a dark gradient.
+            Crossfade(
+                targetState = blurModel,
+                animationSpec = tween(transitionMillis),
+                label = "nowPlayingArtworkBlur",
+            ) { target ->
+                BlurredBackdropImage(
+                    model = target,
+                    screenBlurRadiusDp = if (hero) 48f else 72f,
+                    decodeSize = 96,
+                    colorFilter = vividFilter,
+                    alignment = if (hero) Alignment.BottomCenter else Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            if (hero) {
+                                scaleX = 1.18f
+                                scaleY = 1.18f
+                            }
+                        },
+                )
+            }
+            // Whisper-light neutral scrim preserves full blurred colour vibrancy while keeping
+            // white transport controls crisp and legible.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.48f to Color.Black.copy(alpha = if (hero) 0.05f else 0.14f),
+                                0.78f to Color.Black.copy(alpha = if (hero) 0.16f else 0.24f),
+                                1.0f to Color.Black.copy(alpha = if (hero) 0.26f else 0.34f),
+                            )
+                        )
+                    }
+            )
+        }
+    }
 }

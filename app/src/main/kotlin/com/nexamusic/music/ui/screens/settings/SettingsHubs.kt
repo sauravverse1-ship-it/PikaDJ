@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.nexamusic.music.ui.theme.paperCardChrome
+import com.nexamusic.music.ui.theme.paperStampTile
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,9 +75,10 @@ data class SettingsHub(
     val icon: Int,
     val tint: IosColors.() -> Color,
     val groups: List<SettingsLinkGroup>,
+    val subtitle: String? = null,
 ) {
     val route get() = "settings/hub/$id"
-    fun asLink() = SettingsLink(title, icon, tint, SettingsAction.Route(route))
+    fun asLink() = SettingsLink(title, icon, tint, SettingsAction.Route(route), subtitle = subtitle)
 }
 
 private fun route(r: String) = SettingsAction.Route(r)
@@ -104,7 +107,7 @@ object SettingsHubs {
                     SettingsLink("Lyrics style", R.drawable.lyrics, { systemPink }, SettingsAction.LyricsStyle,
                         "Animation, position, scrolling and swipe — live preview", "animation karaoke word by word apple music position auto scroll swipe"),
                     SettingsLink("Lyrics effects", R.drawable.lyrics, { systemPink }, route("settings/lyrics"),
-                        "Style, fonts, size, glow and blur", "nexamusic lyrics font size glow blur apple music standard"),
+                        "Style, fonts, size, glow and blur", "pika music lyrics font size glow blur apple music standard"),
                     SettingsLink("Text & layout", R.drawable.lyrics, { systemOrange }, route("settings/appearance"),
                         "Text size, spacing and full-screen lyrics", "size spacing fullscreen"),
                     SettingsLink("Sources & priority", R.drawable.lyrics, { systemBlue }, route("settings/content/advanced"),
@@ -116,6 +119,7 @@ object SettingsHubs {
                 ),
             ),
         ),
+        subtitle = "Design, seekbars, Canvas & lyrics",
     )
 
     val playback = SettingsHub(
@@ -129,6 +133,8 @@ object SettingsHubs {
                         "Audio quality, normalization and skip silence", "quality normalization loudness silence"),
                     SettingsLink("Song transitions", R.drawable.shuffle, { systemPurple }, route("settings/song_transitions"),
                         "Crossfade, gapless and Automix", "crossfade gapless automix dj mixing"),
+                    SettingsLink("Audio Pipeline", R.drawable.info, { systemTeal }, route("settings/audio_pipeline"),
+                        "Live DSP chain, output route & ThermalGuard status", "pipeline inspector bit perfect dac thermal guard"),
                 ),
             ),
             SettingsLinkGroup(
@@ -153,6 +159,7 @@ object SettingsHubs {
                 ),
             ),
         ),
+        subtitle = "EQ, Automix, Audio Pipeline & DJ",
     )
 
     val appearance = SettingsHub(
@@ -185,6 +192,7 @@ object SettingsHubs {
                 ),
             ),
         ),
+        subtitle = "Themes, 20 icons, presets & glass",
     )
 
     val library = SettingsHub(
@@ -212,6 +220,7 @@ object SettingsHubs {
                 listOf(SettingsLink("Modules", R.drawable.link, { systemBlue }, route("settings/modules"), "Music sources and add-ons", "plugins extensions")),
             ),
         ),
+        subtitle = "Local files, modules & filters",
     )
 
     val accounts = SettingsHub(
@@ -234,6 +243,7 @@ object SettingsHubs {
                 ),
             ),
         ),
+        subtitle = "YouTube, Spotify, Discord & proxy",
     )
 
     val privacy = SettingsHub(
@@ -248,6 +258,7 @@ object SettingsHubs {
                 ),
             ),
         ),
+        subtitle = "History, storage & backups",
     )
 
     val help = SettingsHub(
@@ -263,6 +274,7 @@ object SettingsHubs {
                 ),
             ),
         ),
+        subtitle = "Logs, changelog & about",
     )
 
     val all = listOf(player, playback, appearance, library, accounts, privacy, help)
@@ -338,18 +350,31 @@ fun SettingsLinkCard(
             letterSpacing = 1.3.sp,
             modifier = Modifier.padding(start = 14.dp, end = 20.dp, bottom = 10.dp),
         )
+        val paperSpec = com.nexamusic.music.ui.theme.LocalDecorationPaletteSpec.current?.takeIf { it.usesPaperSurface }
+        val cardShape = ContinuousRoundedRectangle(if (paperSpec != null) 14.dp else 22.dp)
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(ContinuousRoundedRectangle(22.dp))
-                .background(IosTheme.colors.secondarySystemGroupedBackground)
-                .then(Modifier.border(1.dp, SettingsDesign.cardBorder(), ContinuousRoundedRectangle(22.dp))),
+                .then(
+                    if (paperSpec != null) {
+                        Modifier.paperCardChrome(
+                            spec = paperSpec,
+                            shape = cardShape,
+                            cornerRadiusDp = 14.dp,
+                        )
+                    } else {
+                        Modifier
+                            .clip(cardShape)
+                            .background(IosTheme.colors.secondarySystemGroupedBackground)
+                            .border(1.dp, SettingsDesign.cardBorder(), cardShape)
+                    }
+                ),
         ) {
             links.forEachIndexed { i, link ->
                 if (i > 0) HorizontalDivider(
                     Modifier.padding(start = 58.dp),
-                    color = IosTheme.colors.separator,
-                    thickness = IosMetrics.SeparatorThickness,
+                    color = if (paperSpec != null) paperSpec.borderColor.copy(alpha = 0.55f) else IosTheme.colors.separator,
+                    thickness = if (paperSpec != null) 1.dp else IosMetrics.SeparatorThickness,
                 )
                 SettingsLinkRow(link, trailing(link), selected == link) { onAction(link.action) }
             }
@@ -368,17 +393,24 @@ fun SettingsLinkRow(link: SettingsLink, trailing: String?, selected: Boolean, on
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val paperSpec = com.nexamusic.music.ui.theme.LocalDecorationPaletteSpec.current?.takeIf { it.usesPaperSurface }
+        val tileShape = ContinuousRoundedRectangle(if (paperSpec != null) 9.dp else 11.dp)
         Box(
             Modifier
                 .size(36.dp)
-                .clip(ContinuousRoundedRectangle(11.dp))
-                .background(link.tint(IosTheme.colors)),
+                .then(
+                    if (paperSpec != null) {
+                        Modifier.paperStampTile(paperSpec, link.title, tileShape)
+                    } else {
+                        Modifier.clip(tileShape).background(link.tint(IosTheme.colors))
+                    }
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(SettingsDesign.iconFor(link.title, link.icon)),
                 null,
-                tint = SettingsDesign.iconTint(link.title),
+                tint = SettingsDesign.resolvedIconTint(link.title),
                 modifier = Modifier.size(20.dp),
             )
         }

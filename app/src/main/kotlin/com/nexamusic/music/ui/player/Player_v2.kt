@@ -93,8 +93,15 @@ import com.nexamusic.music.ui.component.backdrop.backdrops.rememberLayerBackdrop
 import com.nexamusic.music.ui.component.backdrop.backdrops.layerBackdrop
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.nexamusic.music.ui.component.heroFootLiveBlur
+import com.nexamusic.music.constants.SliderStyle
+import com.nexamusic.music.constants.SliderStyleKey
 import com.nexamusic.music.ui.component.HookPlaySummaryPill
+import com.nexamusic.music.ui.component.HookWindowRailOverlay
 import com.nexamusic.music.ui.component.PlayerSliderTrack
+import com.nexamusic.music.ui.component.ScrollingWaveformSeekBar
+import com.nexamusic.music.ui.component.ThemedPlayerSlider
+import com.nexamusic.music.ui.component.WavySlider
+import com.nexamusic.music.ui.component.rememberPlaybackFraction
 import com.nexamusic.music.ui.theme.PlayerSliderColors
 import com.nexamusic.music.utils.rememberEnumPreference
 import com.nexamusic.music.extensions.togglePlayPause
@@ -143,6 +150,10 @@ import com.nexamusic.music.constants.CompactPlayerInTabViewKey
 import com.nexamusic.music.LocalTabView
 import com.nexamusic.music.constants.ShowUpNextKey
 import com.nexamusic.music.constants.HideVolumeBarKey
+import com.nexamusic.music.constants.LowEndPerformanceModeKey
+import com.nexamusic.music.utils.ThermalGuard
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.nexamusic.music.ui.player.customize.AbsoluteFrameDiyStickers
 import com.nexamusic.music.ui.player.customize.PlayerGlyph
@@ -152,7 +163,6 @@ import com.nexamusic.music.ui.player.customize.AnimatedPlayerGlyph
 import com.nexamusic.music.ui.player.customize.PlayerIconSlot
 import com.nexamusic.music.ui.player.customize.rememberDiyLayout
 import com.nexamusic.music.ui.player.customize.DiyOrientation
-import com.nexamusic.music.LocalPlayerConnection
 import kotlinx.coroutines.launch
 import com.nexamusic.music.ui.utils.Motion
 
@@ -249,6 +259,7 @@ private fun PlayerV2Content(
     val videoStream = (videoLookup as? com.nexamusic.music.playback.VideoStreamLookup.Ready)
         ?.stream?.takeIf { it.mediaId == mediaMetadata?.id }
     val videoPresentation = LocalFullscreenVideo.current
+    var isCanvasFullscreen by remember(mediaMetadata?.id) { mutableStateOf(false) }
     var previewWatchVideo by remember(mediaMetadata?.id) { mutableStateOf(false) }
     val watchVideo = if (isPreviewOnly || videoPresentation == null) previewWatchVideo else
         mediaMetadata?.id != null && videoPresentation.selectedVideoId == mediaMetadata?.id
@@ -294,6 +305,15 @@ private fun PlayerV2Content(
         videoStream = videoStream.takeIf { watchVideo },
         videoStartPositionMs = playerConnection.player.currentPosition,
     )
+    // True ONLY when a real looping Canvas video has rendered frames (never for static album art).
+    val hasActiveCanvas = canvasVideo.hasRenderedCanvasFrame && !watchVideo
+    LaunchedEffect(hasActiveCanvas) {
+        if (!hasActiveCanvas && isCanvasFullscreen) isCanvasFullscreen = false
+    }
+    val canvasHaze = remember { HazeState() }
+    val canvasDeckReveal = remember { Animatable(1f) }
+    val (lowEndMode) = rememberPreference(LowEndPerformanceModeKey, false)
+    val thermalPaused by ThermalGuard.pauseDecorative.collectAsStateWithLifecycle()
     val videoLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(canvasVideo, watchVideo, videoStream?.videoId, state.isCollapsed, videoLifecycleOwner) {
         if (!watchVideo || videoStream == null || state.isCollapsed) return@LaunchedEffect
@@ -642,8 +662,26 @@ private fun PlayerV2Content(
         if (luminance > 0.5f) Color.Black else Color.White
     }
 
+    val (compactPlayerInTabView) = rememberPreference(CompactPlayerInTabViewKey, false)
+    val isWidePlayerLayout =
+        diyOrientation == DiyOrientation.LANDSCAPE &&
+            !(LocalTabView.current && compactPlayerInTabView)
+    // The wide layout has room for the controls beside the pane, so lyrics and the queue never hide them.
+    val controlsShown = controlsVisible || isWidePlayerLayout
+
+    // BitChord fullscreen Canvas presentation:
+    // Mounted once behind PlayerV2Frame whenever a real Canvas video URL is loaded in portrait COVER mode.
+    val canvasFullscreenEligible = canvasVideo.hasCanvasMedia &&
+        !watchVideo &&
+        !isWidePlayerLayout &&
+        playerState == PlayerInternalState.COVER &&
+        !isPreviewOnly
+    val canvasPresentation = canvasFullscreenEligible && canvasVideo.hasRenderedCanvasFrame
+    val lyricsUsesDarkBlur = playerState == PlayerInternalState.LYRICS && !lowEndMode && !thermalPaused
+    val forceLightChrome = canvasPresentation || lyricsUsesDarkBlur
+
     val adaptivePrimary by animateColorAsState(
-        targetValue = when (playerBackground) {
+        targetValue = if (forceLightChrome) Color.White else when (playerBackground) {
             PlayerBackgroundStyle.DEFAULT -> AppTheme.colorScheme.onSurface
             PlayerBackgroundStyle.BLUR,
             PlayerBackgroundStyle.GRADIENT,
@@ -671,7 +709,7 @@ private fun PlayerV2Content(
         Color(it.top).luminance() > 0.025f && Color(it.bottom).luminance() > 0.008f
     } ?: true))
     val adaptiveSecondary by animateColorAsState(
-        targetValue = when (playerBackground) {
+        targetValue = if (forceLightChrome) Color.White.copy(alpha = FlamingoSecondaryAlpha) else when (playerBackground) {
             PlayerBackgroundStyle.DEFAULT -> AppTheme.colorScheme.onSurfaceVariant
             PlayerBackgroundStyle.BLUR -> Color.White.copy(alpha = FlamingoSecondaryAlpha)
             PlayerBackgroundStyle.GRADIENT -> Color.White.copy(alpha = FlamingoSecondaryAlpha)
@@ -695,7 +733,7 @@ private fun PlayerV2Content(
     // grey ink disappears over dark artwork. Keep a strong contrast-safe tier.
     val artistLabelColor = if (additiveChrome) adaptivePrimary.copy(alpha = 0.78f) else adaptiveSecondary
     val adaptiveSurface by animateColorAsState(
-        targetValue = when (playerBackground) {
+        targetValue = if (forceLightChrome) Color.White.copy(alpha = 0.2f) else when (playerBackground) {
             PlayerBackgroundStyle.DEFAULT -> AppTheme.colorScheme.surfaceVariant
             PlayerBackgroundStyle.BLUR,
             PlayerBackgroundStyle.GRADIENT,
@@ -710,12 +748,27 @@ private fun PlayerV2Content(
         label = "adaptiveSurface"
     )
 
-    val (compactPlayerInTabView) = rememberPreference(CompactPlayerInTabViewKey, false)
-    val isWidePlayerLayout =
-        diyOrientation == DiyOrientation.LANDSCAPE &&
-            !(LocalTabView.current && compactPlayerInTabView)
-    // The wide layout has room for the controls beside the pane, so lyrics and the queue never hide them.
-    val controlsShown = controlsVisible || isWidePlayerLayout
+    val spotifyChromeAlpha by animateFloatAsState(
+        targetValue = if (!canvasPresentation || !isCanvasFullscreen) 1f else 0f,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "spotifyCanvasChrome",
+    )
+    val spotifyCanvasDim by animateFloatAsState(
+        targetValue = if (canvasPresentation && !isCanvasFullscreen) SPOTIFY_CANVAS_DIM_ALPHA else 0f,
+        animationSpec = tween(SPOTIFY_CANVAS_CONTROLS_ANIMATION_MS),
+        label = "spotifyCanvasDim",
+    )
+    val coverUnderCanvasAlpha by animateFloatAsState(
+        targetValue = if (canvasPresentation) 0f else 1f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "coverUnderCanvasAlpha",
+    )
+    val lyricsBackdropAlpha by animateFloatAsState(
+        targetValue = if (lyricsUsesDarkBlur) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "lyricsBackdropAlpha",
+    )
+    val canvasOverlayBlockingBlur = menuState.isVisible || showV2Options || bottomSheetPageState.isVisible || showAudioDeviceBottomSheet
 
     Box(
         modifier = modifier
@@ -735,6 +788,50 @@ private fun PlayerV2Content(
         CompositionLocalProvider(
             LocalPooledGlass provides null,
         ) {
+        // Layer A: BitChord's exact FullArtworkBlurBackdrop (128px 3-pass box blur + FullArtworkScrim)
+        // behind the Lyrics screen. Leaves Lyrics.kt layout and text completely untouched.
+        if (lyricsBackdropAlpha > 0f) {
+            BitChordFullArtworkBlurBackdrop(
+                imageUrl = artworkMetadata?.thumbnailUrl?.resize(600, 600),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = lyricsBackdropAlpha },
+            )
+        }
+
+        // Layer B: BitChord's exact edge-to-edge fullscreen Canvas video, acting as the Haze live-blur source.
+        if (canvasFullscreenEligible) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(canvasHaze),
+            ) {
+                CanvasVideoSurface(
+                    controller = canvasVideo,
+                    crop = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        // Layer C: BitChord's exact live Haze bottom glass blur (48dp, 0.18f scale, 0.28f vertical mask).
+        BitChordCanvasBottomBlurLayer(
+            visible = canvasPresentation && !isCanvasFullscreen,
+            hazeState = canvasHaze,
+            reduced = lowEndMode || thermalPaused || canvasOverlayBlockingBlur,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        // Layer D: BitChord's exact flat 50% dim drawn ABOVE the glass deck so the blur samples bright video.
+        if (canvasPresentation || spotifyCanvasDim > 0f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = spotifyCanvasDim }
+                    .background(Color.Black),
+            )
+        }
+
         val systemBarsTopPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
         val wideLyrics = isWidePlayerLayout && playerState == PlayerInternalState.LYRICS
         val trackMetaRow: @Composable RowScope.(Modifier, Modifier, Modifier) -> Unit =
@@ -840,13 +937,17 @@ private fun PlayerV2Content(
             }
         PlayerV2Frame(
             isWide = isWidePlayerLayout,
-            // Hero Blend reaches the top edge, so the handle floats over artwork instead of reserving an inset.
-            overlayHandle = isHeroLook && !videoActive,
-            bleedPane = isHeroLook && !videoActive,
+            // Hero Blend (or fullscreen Canvas) reaches the top edge, so the handle floats over art/video.
+            overlayHandle = (isHeroLook && !videoActive) || canvasPresentation,
+            bleedPane = (isHeroLook && !videoActive) || canvasPresentation,
             fillPane = isWidePlayerLayout && playerState == PlayerInternalState.QUEUE,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = if (isHeroLook && !videoActive) 0.dp else systemBarsTopPadding)
+                .toggleSpotifyCanvasControlsOnTap(
+                    enabled = canvasPresentation,
+                    onToggle = { isCanvasFullscreen = !isCanvasFullscreen },
+                )
+                .padding(top = if ((isHeroLook && !videoActive) || canvasPresentation) 0.dp else systemBarsTopPadding)
                 // Wide Hero Blend reaches the bottom edge, so center controls across the full height.
                 .padding(bottom = if (isHeroLook && isWidePlayerLayout && !videoActive) 0.dp
                     else WindowInsets.systemBars.asPaddingValues().calculateBottomPadding())
@@ -861,7 +962,8 @@ private fun PlayerV2Content(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = if (isHeroLook && !videoActive) systemBarsTopPadding + 16.dp else 16.dp, bottom = 8.dp),
+                    .graphicsLayer { alpha = spotifyChromeAlpha }
+                    .padding(top = if ((isHeroLook && !videoActive) || canvasPresentation) systemBarsTopPadding + 16.dp else 16.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1001,7 +1103,7 @@ private fun PlayerV2Content(
                                 val heroFadeBrush = remember(isWidePlayerLayout) {
                                     if (isWidePlayerLayout) androidx.compose.ui.graphics.Brush.horizontalGradient(
                                         colorStops = com.nexamusic.music.ui.component.heroFadeOutStops(0.6f, 1f).toTypedArray(),
-                                    ) else com.nexamusic.music.ui.component.heroFadeOutBrush()
+                                    ) else com.nexamusic.music.ui.component.heroFadeOutBrush(start = 0.56f, end = 1f)
                                 }
                                 Box(
                                     modifier = if (isHeroLook) {
@@ -1013,26 +1115,31 @@ private fun PlayerV2Content(
                                                 val overlap = (constraints.maxWidth * 33f / 393f).roundToInt()
                                                 // Reserve exactly the title row (8 + two 22pt lines + 16);
                                                 // larger text grows it with fontScale.
-                                                val artworkHeight = minOf(
+                                                val baseHeight = minOf(
                                                     (constraints.maxWidth * 524f / 393f).roundToInt(),
                                                     (constraints.maxHeight - (24.dp + 44.dp * fontScale).roundToPx() + overlap).coerceAtLeast(1),
                                                 )
                                                 val cover = measurable.measure(constraints.copy(
-                                                    minHeight = artworkHeight,
-                                                    maxHeight = artworkHeight,
+                                                    minHeight = baseHeight,
+                                                    maxHeight = baseHeight,
                                                 ))
-                                                layout(cover.width, (artworkHeight - overlap).coerceAtLeast(0)) {
+                                                layout(cover.width, (baseHeight - overlap).coerceAtLeast(0)) {
                                                     cover.placeRelative(0, 0)
                                                 }
                                             })
-                                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                            .drawWithContent {
-                                                drawContent()
-                                                drawRect(
-                                                    brush = heroFadeBrush,
-                                                    blendMode = BlendMode.DstIn
-                                                )
-                                            }
+                                            .then(
+                                                if (!canvasPresentation) {
+                                                    Modifier
+                                                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                                        .drawWithContent {
+                                                            drawContent()
+                                                            drawRect(
+                                                                brush = heroFadeBrush,
+                                                                blendMode = BlendMode.DstIn,
+                                                            )
+                                                        }
+                                                } else Modifier
+                                            )
                                     } else if (isWidePlayerLayout) {
                                         // In side-by-side layouts, size the artwork from height to keep it square.
                                         Modifier
@@ -1177,21 +1284,31 @@ private fun PlayerV2Content(
                                                 val s = rest + (1f - rest) * coverMorphFrac.value
                                                 scaleX = s
                                                 scaleY = s
+                                                alpha = coverUnderCanvasAlpha
                                             }
                                             .customSoftShadow(
                                                 elevation = playerThumbnailShadowElevation.dp,
                                                 cornerRadius = if (isHeroLook) 0.dp else 12.dp,
-                                                enabled = showPlayerThumbnailShadow && !isHeroLook
+                                                enabled = showPlayerThumbnailShadow && !isHeroLook && !canvasPresentation
                                             )
-                                            .background(adaptiveSurface, RoundedCornerShape(if (isHeroLook) 0.dp else 12.dp))
+                                            .background(
+                                                if (canvasPresentation) Color.Transparent else adaptiveSurface,
+                                                RoundedCornerShape(if (isHeroLook) 0.dp else 12.dp),
+                                            )
                                             .clip(RoundedCornerShape(if (isHeroLook) 0.dp else 12.dp))
                                             // Hero Blend: the artist page's live progressive foot over the
                                             // art AND the canvas video (one blur of the real pixels), then
                                             // the frame's outer fade hands it to the gradient, which starts
                                             // from this art's own bottom-edge colour.
-                                            .then(if (isHeroLook && isWidePlayerLayout) Modifier.heroSideLiveBlur()
-                                                else if (isHeroLook) Modifier.heroFootLiveBlur(boxExtent = 1f,
-                                                videoFrame = { heroVideoFrame.intValue }) else Modifier)
+                                            .then(
+                                                if (canvasPresentation) Modifier
+                                                else if (isHeroLook && isWidePlayerLayout) Modifier.heroSideLiveBlur()
+                                                else if (isHeroLook) Modifier.heroFootLiveBlur(
+                                                    boxExtent = 1f,
+                                                    videoFrame = { heroVideoFrame.intValue },
+                                                )
+                                                else Modifier
+                                            )
                                     ) {
                                         ThumbnailImage(
                                             artworkUri = artworkMetadata?.thumbnailUrl?.resize(1200, 1200),
@@ -1205,11 +1322,14 @@ private fun PlayerV2Content(
                                             bitmapStore = paneArtworkStore,
                                             modifier = Modifier.fillMaxSize(),
                                         )
-                                        CanvasVideoSurface(
-                                            controller = canvasVideo,
-                                            modifier = Modifier.fillMaxSize(),
-                                            onFrame = if (isHeroLook) ({ heroVideoFrame.intValue++ }) else null,
-                                        )
+                                        // Only mount inside the cover box when the fullscreen Canvas layer is NOT owning the decoder.
+                                        if (!canvasFullscreenEligible) {
+                                            CanvasVideoSurface(
+                                                controller = canvasVideo,
+                                                modifier = Modifier.fillMaxSize(),
+                                                onFrame = if (isHeroLook) ({ heroVideoFrame.intValue++ }) else null,
+                                            )
+                                        }
                                     }
                                     }
                                 }
@@ -1217,19 +1337,23 @@ private fun PlayerV2Content(
                                 // Keep leftover pane height above the title to prevent overlap with the timeline.
                                 Spacer(modifier = Modifier.weight(1f))
 
-                                if (!isWidePlayerLayout) Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp)
-                                        .padding(top = if (isHeroLook) 8.dp else 0.dp, bottom = 16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    trackMetaRow(
-                                        Modifier.sharedBounds(rememberSharedContentState(key = "title"), animatedVisibilityScope = this@AnimatedContent, boundsTransform = { _, _ -> Motion.artwork() }),
-                                        // In place, not in the overlay: the colour-dodge ink needs the page behind it to blend with.
-                                        Modifier.sharedBounds(rememberSharedContentState(key = "artist"), animatedVisibilityScope = this@AnimatedContent, boundsTransform = { _, _ -> Motion.artwork() }, renderInOverlayDuringTransition = false),
-                                        Modifier.sharedBounds(rememberSharedContentState(key = "actionButtons"), animatedVisibilityScope = this@AnimatedContent, boundsTransform = { _, _ -> Motion.artwork() }),
-                                    )
+                                // BitChord behavior: when Canvas controls slide down via SlidingPlayerDeck,
+                                // this row glides smoothly down to the bottom edge on the exact same 420ms clock.
+                                if (!isWidePlayerLayout) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp)
+                                            .padding(top = if (isHeroLook && !canvasPresentation) 8.dp else 0.dp, bottom = 16.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        trackMetaRow(
+                                            Modifier.sharedBounds(rememberSharedContentState(key = "title"), animatedVisibilityScope = this@AnimatedContent, boundsTransform = { _, _ -> Motion.artwork() }),
+                                            // In place, not in the overlay: the colour-dodge ink needs the page behind it to blend with.
+                                            Modifier.sharedBounds(rememberSharedContentState(key = "artist"), animatedVisibilityScope = this@AnimatedContent, boundsTransform = { _, _ -> Motion.artwork() }, renderInOverlayDuringTransition = false),
+                                            Modifier.sharedBounds(rememberSharedContentState(key = "actionButtons"), animatedVisibilityScope = this@AnimatedContent, boundsTransform = { _, _ -> Motion.artwork() }),
+                                        )
                                     }
+                                }
                                 }
                             // The z >= 0 sticker band renders from Player.kt's overlayContent
                             // slot instead, a sibling of both player skins -- see that call
@@ -1565,6 +1689,12 @@ private fun PlayerV2Content(
             }
             },
             controls = {
+            val slideControlsOut = isCanvasFullscreen && canvasPresentation && !wideLyrics
+            SlidingPlayerDeck(
+                visible = !slideControlsOut,
+                reveal = canvasDeckReveal,
+            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
             if (videoActive || isWidePlayerLayout) {
                 AnimatedVisibility(
                     visible = !wideLyrics || controlsShown,
@@ -1674,6 +1804,12 @@ private fun PlayerV2Content(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val overrideControls = com.nexamusic.music.ui.theme.LocalThemeOverrideControls.current
+                        val activeDecorSpec = if (overrideControls) com.nexamusic.music.ui.theme.LocalDecorationPaletteSpec.current else null
+                        // Blend theme tint with the playing album's extracted color so controls reflect the artwork.
+                        val prevTint = activeDecorSpec?.let { androidx.compose.ui.graphics.lerp(com.nexamusic.music.ui.theme.themedTransportTint(it, slot = 0, fallback = adaptivePrimary), adaptivePrimary, 0.45f) } ?: adaptivePrimary
+                        val playTint = activeDecorSpec?.let { androidx.compose.ui.graphics.lerp(com.nexamusic.music.ui.theme.themedTransportTint(it, slot = 1, fallback = adaptivePrimary), adaptivePrimary, 0.35f) } ?: adaptivePrimary
+                        val nextTint = activeDecorSpec?.let { androidx.compose.ui.graphics.lerp(com.nexamusic.music.ui.theme.themedTransportTint(it, slot = 2, fallback = adaptivePrimary), adaptivePrimary, 0.45f) } ?: adaptivePrimary
                         val previousInteraction = remember { MutableInteractionSource() }
                         IconButton(
                             onClick = { if (!isListenTogetherGuest && canSkipPrevious) playerConnection.requestSkip(forward = false) },
@@ -1681,13 +1817,20 @@ private fun PlayerV2Content(
                             interactionSource = previousInteraction,
                             modifier = Modifier
                                 .size(61.dp)
-                                .transportPressDisc(previousInteraction, adaptivePrimary.copy(alpha = 0.16f))
+                                .then(
+                                    if (activeDecorSpec != null) {
+                                        com.nexamusic.music.ui.theme.themedTransportDiscModifier(Modifier, activeDecorSpec, isMainPlay = false)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .transportPressDisc(previousInteraction, prevTint.copy(alpha = 0.18f))
                                 .alpha(if (isListenTogetherGuest || !canSkipPrevious) 0.4f else 1f)
                         ) {
                             PlayerGlyph(
                                 slot = PlayerIconSlot.V2_PREVIOUS,
                                 fallback = R.drawable.flamingo_rewind,
-                                tint = adaptivePrimary,
+                                tint = prevTint,
                                 modifier = Modifier.size(44.dp).skipGlyphPress(previousInteraction, direction = -1f),
                                 contentDescription = "Previous",
                             )
@@ -1707,10 +1850,17 @@ private fun PlayerV2Content(
                             interactionSource = playInteraction,
                             modifier = Modifier
                                 .size(72.dp)
-                                .transportPressDisc(playInteraction, adaptivePrimary.copy(alpha = 0.16f))
+                                .then(
+                                    if (activeDecorSpec != null) {
+                                        com.nexamusic.music.ui.theme.themedTransportDiscModifier(Modifier, activeDecorSpec, isMainPlay = true)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .transportPressDisc(playInteraction, playTint.copy(alpha = 0.22f))
                         ) {
                             if (isListenTogetherGuest) {
-                                SymbolIcon(symbol = if (isMuted) sf("speaker.slash.fill") else sf("speaker.wave.3.fill"), contentDescription = if (isMuted) "Unmute" else "Mute", size = 38.5.dp, tint = adaptivePrimary)
+                                SymbolIcon(symbol = if (isMuted) sf("speaker.slash.fill") else sf("speaker.wave.3.fill"), contentDescription = if (isMuted) "Unmute" else "Mute", size = 38.5.dp, tint = playTint)
                             } else {
                                 AnimatedPlayerGlyph(
                                     modifier = Modifier.playGlyphPress(playInteraction),
@@ -1719,7 +1869,7 @@ private fun PlayerV2Content(
                                     pauseSlot = PlayerIconSlot.V2_PAUSE,
                                     playFallback = R.drawable.flamingo_play,
                                     pauseFallback = R.drawable.flamingo_pause,
-                                    tint = adaptivePrimary,
+                                    tint = playTint,
                                     playSize = 44.dp,
                                     pauseSize = 44.dp,
                                     playDescription = "Play",
@@ -1737,19 +1887,28 @@ private fun PlayerV2Content(
                             interactionSource = nextInteraction,
                             modifier = Modifier
                                 .size(61.dp)
-                                .transportPressDisc(nextInteraction, adaptivePrimary.copy(alpha = 0.16f))
+                                .then(
+                                    if (activeDecorSpec != null) {
+                                        com.nexamusic.music.ui.theme.themedTransportDiscModifier(Modifier, activeDecorSpec, isMainPlay = false)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .transportPressDisc(nextInteraction, nextTint.copy(alpha = 0.18f))
                                 .alpha(if (isListenTogetherGuest || !canSkipNext) 0.4f else 1f)
                         ) {
                             PlayerGlyph(
                                 slot = PlayerIconSlot.V2_NEXT,
                                 fallback = R.drawable.flamingo_fforward,
-                                tint = adaptivePrimary,
+                                tint = nextTint,
                                 modifier = Modifier.size(44.dp).skipGlyphPress(nextInteraction, direction = 1f),
                                 contentDescription = "Next",
                             )
                         }
                     }
 
+                    // Dynamically collapse volume bar space when hidden in Settings so no dead gap remains.
+                    if (!hideVolumeBar) {
                     Spacer(modifier = Modifier.height(23.dp)) // Leave room for the volume control's touch target.
 
                     // Fade the volume slider behind menus without removing its layout space.
@@ -1765,9 +1924,6 @@ private fun PlayerV2Content(
                             .fillMaxWidth()
                             .align(Alignment.CenterHorizontally)
                             .graphicsLayer { alpha = volumeAlpha }
-                            // Keep the row's layout space when hidden so DIY stickers do not jump.
-                            .alpha(if (hideVolumeBar) 0f else 1f)
-                            .then(if (hideVolumeBar) Modifier.clearAndSetSemantics {} else Modifier)
                             .flamingoChrome(additiveChrome, bleed = 8.dp)
                             .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha },
                         verticalAlignment = Alignment.CenterVertically
@@ -1819,6 +1975,7 @@ private fun PlayerV2Content(
                             level = shownVolume,
                             tint = adaptivePrimary,
                         )
+                    }
                     }
                     }
                 }
@@ -1946,6 +2103,8 @@ private fun PlayerV2Content(
                 }
                 }
             }
+            }
+            }
             },
         )
 
@@ -1976,6 +2135,7 @@ private fun V2SeekSection(
     playerConnection: PlayerConnection,
     onOpenQualitySettings: () -> Unit,
 ) {
+    val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.SLIM)
     val trackInteractionSource = remember { MutableInteractionSource() }
     val isTrackDragged by trackInteractionSource.collectIsDraggedAsState()
     val isTrackPressed by trackInteractionSource.collectIsPressedAsState()
@@ -1985,6 +2145,11 @@ private fun V2SeekSection(
         label = "trackScale",
     )
     val duration = durationProvider().coerceAtLeast(0)
+    val isPlayingForWave by playerConnection.isPlaying.collectAsStateWithLifecycle()
+    val sliderColors = PlayerSliderColors.getSliderColors(
+        activeColor = activeColor,
+        inactiveAlpha = if (additiveChrome) 0.12f else 0.3f,
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
@@ -1995,31 +2160,112 @@ private fun V2SeekSection(
             textColor = timeColor,
         )
     }
-    // Keep a 23dp visual slot while the Slider retains its 48dp touch target.
-    Box(Modifier.fillMaxWidth().height(23.dp), contentAlignment = Alignment.Center) {
-    Slider(
-        value = positionProvider().coerceIn(0, duration.coerceAtLeast(1)).toFloat(),
-        valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-        onValueChange = { if (enabled) onScrub(it.toLong()) },
-        onValueChangeFinished = { if (enabled) onScrubEnd() },
-        enabled = enabled && duration > 0,
-        interactionSource = trackInteractionSource,
-        thumb = { Spacer(modifier = Modifier.size(0.dp)) },
-        track = { sliderState ->
-            PlayerSliderTrack(
-                sliderState = sliderState,
-                trackHeight = trackHeight,
-                colors = PlayerSliderColors.getSliderColors(
-                    activeColor = activeColor,
-                    inactiveAlpha = if (additiveChrome) 0.05f else 0.3f,
-                ),
-                modifier = Modifier.flamingoChrome(additiveChrome).graphicsLayer {
-                    if (additiveChrome) alpha = 0.45f
+    // Keep a compact visual slot while the interactive slider retains its touch target.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(if (sliderStyle == SliderStyle.WAVEFORM) 40.dp else 28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (sliderStyle) {
+            SliderStyle.SLIM -> Slider(
+                value = positionProvider().coerceIn(0, duration.coerceAtLeast(1)).toFloat(),
+                valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                onValueChange = { if (enabled) onScrub(it.toLong()) },
+                onValueChangeFinished = { if (enabled) onScrubEnd() },
+                enabled = enabled && duration > 0,
+                interactionSource = trackInteractionSource,
+                thumb = { Spacer(modifier = Modifier.size(0.dp)) },
+                track = { sliderState ->
+                    PlayerSliderTrack(
+                        sliderState = sliderState,
+                        trackHeight = trackHeight,
+                        colors = PlayerSliderColors.getSliderColors(
+                            activeColor = activeColor,
+                            inactiveAlpha = if (additiveChrome) 0.05f else 0.3f,
+                        ),
+                        modifier = Modifier.flamingoChrome(additiveChrome).graphicsLayer {
+                            if (additiveChrome) alpha = 0.45f
+                        },
+                    )
                 },
+                modifier = Modifier.fillMaxWidth().requiredHeight(48.dp),
             )
-        },
-        modifier = Modifier.fillMaxWidth().requiredHeight(48.dp),
-    )
+
+            SliderStyle.DEFAULT -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                HookWindowRailOverlay(
+                    color = activeColor.copy(alpha = 0.85f),
+                    horizontalInset = 10.dp,
+                    modifier = Modifier.flamingoChrome(additiveChrome).graphicsLayer {
+                        if (additiveChrome) alpha = 0.45f
+                    },
+                )
+                Slider(
+                    value = positionProvider().coerceIn(0, duration.coerceAtLeast(1)).toFloat(),
+                    valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                    onValueChange = { if (enabled) onScrub(it.toLong()) },
+                    onValueChangeFinished = { if (enabled) onScrubEnd() },
+                    enabled = enabled && duration > 0,
+                    interactionSource = trackInteractionSource,
+                    colors = sliderColors,
+                    modifier = Modifier.fillMaxWidth().requiredHeight(48.dp),
+                )
+            }
+
+            SliderStyle.WAVY -> WavySlider(
+                value = positionProvider().coerceIn(0, duration.coerceAtLeast(1)).toFloat(),
+                valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                enabled = enabled && duration > 0,
+                onValueChange = { if (enabled) onScrub(it.toLong()) },
+                onValueChangeFinished = { if (enabled) onScrubEnd() },
+                colors = sliderColors,
+                isPlaying = isPlayingForWave,
+                modifier = Modifier.fillMaxWidth().flamingoChrome(additiveChrome),
+            )
+
+            SliderStyle.WAVEFORM -> {
+                val waveFraction = rememberPlaybackFraction(playerConnection.player, isPlayingForWave)
+                val seedId = playerConnection.mediaMetadata.collectAsStateWithLifecycle().value?.id
+                ScrollingWaveformSeekBar(
+                    progress = {
+                        if (isTrackDragged || isTrackPressed) {
+                            if (duration > 0L) positionProvider().toFloat() / duration else 0f
+                        } else {
+                            waveFraction.value
+                        }
+                    },
+                    onSeek = { f ->
+                        if (enabled && duration > 0L) {
+                            onScrub((f * duration).toLong())
+                            onScrubEnd()
+                        }
+                    },
+                    playedColor = sliderColors.activeTrackColor,
+                    trackColor = sliderColors.inactiveTrackColor,
+                    seed = seedId.hashCode(),
+                    totalBars = 160,
+                    visibleBars = 44,
+                    modifier = Modifier.fillMaxWidth().height(40.dp).flamingoChrome(additiveChrome),
+                )
+            }
+
+            SliderStyle.REZERO_CLOCK,
+            SliderStyle.SLAYER_BLADE,
+            SliderStyle.LIQUID_GLASS,
+            SliderStyle.NEO_PAPER,
+            SliderStyle.NEON_PULSE,
+            SliderStyle.VINYL_NEEDLE -> ThemedPlayerSlider(
+                style = sliderStyle,
+                value = positionProvider().coerceIn(0, duration.coerceAtLeast(1)).toFloat(),
+                valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                onValueChange = { if (enabled) onScrub(it.toLong()) },
+                onValueChangeFinished = { if (enabled) onScrubEnd() },
+                enabled = enabled && duration > 0,
+                activeColor = sliderColors.activeTrackColor,
+                inactiveColor = sliderColors.inactiveTrackColor,
+                modifier = Modifier.fillMaxWidth().requiredHeight(48.dp),
+            )
+        }
     }
     // Keep the quality badge centered between elapsed and remaining time.
     val ink = timeColor

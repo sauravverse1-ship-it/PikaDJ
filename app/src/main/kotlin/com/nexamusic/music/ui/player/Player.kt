@@ -242,6 +242,7 @@ import com.nexamusic.music.ui.component.Lyrics
 import com.nexamusic.music.ui.component.HookPlaySummaryPill
 import com.nexamusic.music.ui.component.HookWindowRailOverlay
 import com.nexamusic.music.ui.component.PlayerSliderTrack
+import com.nexamusic.music.ui.component.ThemedPlayerSlider
 import com.nexamusic.music.ui.component.ResizableIconButton
 import com.nexamusic.music.ui.utils.resize
 import com.nexamusic.music.ui.utils.Motion
@@ -1010,13 +1011,14 @@ fun BottomSheetPlayer(
                                     // Blur the cached artwork instead of the full screen on every frame.
                                     BlurredBackdropImage(
                                         model = thumbnailUrl,
-                                        screenBlurRadiusDp = if (useDarkTheme) 150f else 100f,
+                                        screenBlurRadiusDp = if (useDarkTheme) 64f else 56f,
+                                        decodeSize = 96,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(Color.Black.copy(alpha = 0.3f))
+                                            .background(Color.Black.copy(alpha = 0.18f))
                                     )
                                 }
                             }
@@ -1241,8 +1243,8 @@ fun BottomSheetPlayer(
                                     ) { frostModel ->
                                         BlurredBackdropImage(
                                             model = frostModel,
-                                            screenBlurRadiusDp = 150f,
-                                            decodeSize = 48,
+                                            screenBlurRadiusDp = 88f,
+                                            decodeSize = 64,
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
@@ -1267,12 +1269,12 @@ fun BottomSheetPlayer(
                                     // Built once: heroFadeOutBrush() allocates a 26-stop gradient,
                                     // and drawWithContent re-runs every draw pass -- unremembered,
                                     // this rebuilt it every frame the hero redraws (drag, fades).
-                                    val heroFadeBrush = remember { com.nexamusic.music.ui.component.heroFadeOutBrush() }
+                                    val heroFadeBrush = remember { com.nexamusic.music.ui.component.heroFadeOutBrush(start = 0.56f, end = 1f) }
                                     val heroVideoFrame = remember { mutableIntStateOf(0) }
                                     if (!useAppleMusicPlayer) Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .fillMaxHeight(0.65f) // Occupies top 65%
+                                            .fillMaxHeight(0.60f) // Occupies top 60%, melting cleanly into blurred lower half
                                             .graphicsLayer {
                                                 alpha = clearArtworkAlpha
                                                 compositingStrategy = CompositingStrategy.Offscreen
@@ -2498,6 +2500,48 @@ fun BottomSheetPlayer(
                             .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha },
                     )
                 }
+
+                SliderStyle.REZERO_CLOCK,
+                SliderStyle.SLAYER_BLADE,
+                SliderStyle.LIQUID_GLASS,
+                SliderStyle.NEO_PAPER,
+                SliderStyle.NEON_PULSE,
+                SliderStyle.VINYL_NEEDLE -> {
+                    val styledColors = PlayerSliderColors.getSliderColors(
+                        activeColor = if (useNewPlayerDesign) seekBarActiveColor else seekBarActiveColor.copy(alpha = 0.85f),
+                        inactiveAlpha = if (additiveChrome) 0.12f else 0.3f,
+                    )
+                    ThemedPlayerSlider(
+                        style = sliderStyle,
+                        value = (sliderPosition ?: effectivePosition).toFloat(),
+                        valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
+                        onValueChange = {
+                            if (!isListenTogetherGuest) sliderPosition = it.toLong()
+                        },
+                        onValueChangeFinished = {
+                            if (!isListenTogetherGuest) {
+                                sliderPosition?.let {
+                                    if (isCasting) {
+                                        castHandler?.seekTo(it)
+                                        lastManualSeekTime = System.currentTimeMillis()
+                                    } else {
+                                        playerConnection.player.seekTo(it)
+                                    }
+                                    position = it
+                                }
+                                sliderPosition = null
+                            }
+                        },
+                        enabled = !isListenTogetherGuest,
+                        activeColor = styledColors.activeTrackColor,
+                        inactiveColor = styledColors.inactiveTrackColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = PlayerHorizontalPadding)
+                            .flamingoChrome(additiveChrome)
+                            .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha },
+                    )
+                }
             }
             }
 
@@ -2790,6 +2834,12 @@ fun BottomSheetPlayer(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
+                            val overrideControlsPill = com.nexamusic.music.ui.theme.LocalThemeOverrideControls.current
+                            val pillDecorSpec = if (overrideControlsPill) com.nexamusic.music.ui.theme.LocalDecorationPaletteSpec.current else null
+                            val pillPlayContainer = pillDecorSpec?.accentColor ?: textButtonColor
+                            val pillPlayContent = if (pillDecorSpec != null) {
+                                if (pillDecorSpec.accentColor == Color(0xFFFDE68A) || pillDecorSpec.accentColor == Color(0xFFF5D547) || pillDecorSpec.accentColor == Color(0xFF7DD3FC) || pillDecorSpec.accentColor == Color(0xFF38BDF8)) Color.Black else Color.White
+                            } else iconButtonColor
                             FilledIconButton(
                                 onClick = {
                                     if (isListenTogetherGuest) {
@@ -2812,8 +2862,8 @@ fun BottomSheetPlayer(
                                 shape = RoundedCornerShape(50),
                                 interactionSource = playPauseInteractionSource,
                                 colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = textButtonColor,
-                                    contentColor = iconButtonColor,
+                                    containerColor = pillPlayContainer,
+                                    contentColor = pillPlayContent,
                                 ),
                                 modifier = Modifier
                                     .height(68.dp)
@@ -2896,12 +2946,18 @@ fun BottomSheetPlayer(
                                 .fillMaxWidth()
                                 .padding(horizontal = PlayerHorizontalPadding),
                         ) {
+                            val overrideControlsClassic = com.nexamusic.music.ui.theme.LocalThemeOverrideControls.current
+                            val classicDecorSpec = if (overrideControlsClassic) com.nexamusic.music.ui.theme.LocalDecorationPaletteSpec.current else null
+                            // Blend theme tint with the playing album's colour so controls reflect the artwork.
+                            val prevGlyphTint = classicDecorSpec?.let { androidx.compose.ui.graphics.lerp(com.nexamusic.music.ui.theme.themedTransportTint(it, slot = 0, fallback = TextBackgroundColor), TextBackgroundColor, 0.45f) } ?: TextBackgroundColor
+                            val playGlyphTint = classicDecorSpec?.let { androidx.compose.ui.graphics.lerp(com.nexamusic.music.ui.theme.themedTransportTint(it, slot = 1, fallback = TextBackgroundColor), TextBackgroundColor, 0.35f) } ?: TextBackgroundColor
+                            val nextGlyphTint = classicDecorSpec?.let { androidx.compose.ui.graphics.lerp(com.nexamusic.music.ui.theme.themedTransportTint(it, slot = 2, fallback = TextBackgroundColor), TextBackgroundColor, 0.45f) } ?: TextBackgroundColor
                             Box(modifier = Modifier.weight(1f)) {
                                 ResizableIconButton(
                                     slot = PlayerIconSlot.PREVIOUS,
                                     icon = R.drawable.skip_previous_legacy,
                                     enabled = canSkipPrevious && !isListenTogetherGuest,
-                                    color = TextBackgroundColor,
+                                    color = prevGlyphTint,
                                     modifier =
                                 Modifier
                                     .size(48.dp)
@@ -2919,6 +2975,13 @@ fun BottomSheetPlayer(
                                 modifier =
                                 Modifier
                                     .size(100.dp) //100
+                                    .then(
+                                        if (classicDecorSpec != null) {
+                                            com.nexamusic.music.ui.theme.themedTransportDiscModifier(Modifier, classicDecorSpec, isMainPlay = true)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .clip(RoundedCornerShape(playPauseRoundness))
                                     .flamingoChrome(additiveChrome)
                                     .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha }
@@ -2952,7 +3015,7 @@ fun BottomSheetPlayer(
                                         } else {
                                             R.drawable.replay
                                         },
-                                        tint = TextBackgroundColor,
+                                        tint = playGlyphTint,
                                         modifier =
                                         Modifier
                                             .align(Alignment.Center)
@@ -2965,7 +3028,7 @@ fun BottomSheetPlayer(
                                         pauseSlot = PlayerIconSlot.PAUSE,
                                         playFallback = R.drawable.play_applemusic,
                                         pauseFallback = R.drawable.pause_applemusic,
-                                        tint = TextBackgroundColor,
+                                        tint = playGlyphTint,
                                         playDescription = stringResource(R.string.play),
                                         pauseDescription = stringResource(R.string.pause),
                                         playSize = 72.dp,
@@ -2984,7 +3047,7 @@ fun BottomSheetPlayer(
                                     slot = PlayerIconSlot.NEXT,
                                     icon = R.drawable.fast_forward,
                                     enabled = canSkipNext && !isListenTogetherGuest,
-                                    color = TextBackgroundColor,
+                                    color = nextGlyphTint,
                                     modifier =
                                 Modifier
                                     .size(48.dp)
@@ -2998,17 +3061,15 @@ fun BottomSheetPlayer(
 
                         }
 
+                        // Dynamically collapse volume bar space when hidden in Settings so no dead gap remains.
+                        if (!hideVolumeBar) {
                         Spacer(modifier = Modifier.height(23.dp)) // Match V2's transport-to-volume spacing.
 
-                        // Hidden means invisible + non-interactive, not removed — the row still
-                        // reserves its layout space so a DIY sticker can be placed over it.
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = PlayerHorizontalPadding)
-                                .alpha(if (hideVolumeBar) 0f else 1f)
-                                .then(if (hideVolumeBar) Modifier.clearAndSetSemantics {} else Modifier)
                                 .flamingoChrome(additiveChrome, bleed = 8.dp)
                                 .graphicsLayer { if (additiveChrome) alpha = AdditiveChromeContentAlpha }
                         ) {
@@ -3092,6 +3153,7 @@ fun BottomSheetPlayer(
                                 level = volume,
                                 tint = textButtonColor,
                             )
+                        }
                         }
 
                         val bottomBarPad = if (isLandscapeLayout) 0.dp else with(LocalDensity.current) {

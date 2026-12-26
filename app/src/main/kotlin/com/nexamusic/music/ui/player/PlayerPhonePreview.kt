@@ -90,6 +90,7 @@ import com.nexamusic.music.ui.component.BlurredBackdropImage
 import com.nexamusic.music.ui.component.ScrollingWaveformSeekBar
 import com.nexamusic.music.ui.component.WavySlider
 import com.nexamusic.music.ui.component.PlayerSliderTrack
+import com.nexamusic.music.ui.component.ThemedSeekBarCanvas
 import com.nexamusic.music.ui.component.heroFadeOutBrush
 import com.nexamusic.music.ui.ios.compat.AppTheme
 import com.nexamusic.music.ui.theme.PlayerColorExtractor
@@ -246,7 +247,7 @@ private fun PlayerScreen(
             }
             TitleRow(track, content, v2)
             Spacer(Modifier.height(18.dp))
-            if (appleChrome) AppleSeekBar(track, positionMs, content)
+            if (appleChrome && spec.sliderStyle == SliderStyle.SLIM) AppleSeekBar(track, positionMs, content)
             else SeekBar(spec.sliderStyle, track, positionMs, isPlaying, content)
             Spacer(Modifier.height(6.dp))
             Times(track, positionMs, content)
@@ -419,6 +420,18 @@ private fun SeekBar(
             totalBars = 160,
             visibleBars = 44,
             modifier = modifier.height(40.dp),
+        )
+        SliderStyle.REZERO_CLOCK,
+        SliderStyle.SLAYER_BLADE,
+        SliderStyle.LIQUID_GLASS,
+        SliderStyle.NEO_PAPER,
+        SliderStyle.NEON_PULSE,
+        SliderStyle.VINYL_NEEDLE -> ThemedSeekBarCanvas(
+            style = style,
+            fraction = fraction,
+            activeColor = colors.activeTrackColor,
+            inactiveColor = colors.inactiveTrackColor,
+            modifier = modifier.height(26.dp),
         )
     }
 }

@@ -72,6 +72,7 @@ object IosTheme {
 fun IosTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accent: Color = Color.Unspecified,
+    overrideColors: IosColors? = null,
     typography: IosTypography = iosTypography(),
     backdrop: Backdrop? = LocalIosBackdrop.current,
     overrideColors: IosColors? = null,

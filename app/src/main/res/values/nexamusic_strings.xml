@@ -55,6 +55,15 @@
     <string name="local_audio_permission_needed">Storage permission is needed to access local audio files</string>
     <string name="local_only_mode">Local-only mode (Beta)</string>
     <string name="local_only_mode_desc">Home, Library and Search show only music stored on this device</string>
+    <string name="low_end_performance_mode">Low-end device mode</string>
+    <string name="low_end_performance_mode_desc">Reduces blur, liquid glass effects &amp; ambient animations for smoother performance</string>
+    <string name="app_decoration_themes">App Decoration &amp; Themes</string>
+    <string name="ambient_decorations">Ambient decorations</string>
+    <string name="ambient_decorations_desc">Show seasonal snow, festive lights, petals, or bokeh over the interface</string>
+    <string name="paper_light_variant">Warm Ivory Paper</string>
+    <string name="paper_light_variant_desc">Switch between crisp Warm Ivory pinboard and Dark Kraft paper</string>
+    <string name="paper_texture_style">Paper texture</string>
+    <string name="decoration_intensity">Effect intensity</string>
     <string name="folders">Folders</string>
     <string name="excluded_folders">Excluded folders</string>
     <string name="excluded_folders_desc">Choose which on-device folders local-only mode scans</string>
@@ -75,7 +84,7 @@
     <string name="v2_route_more">Audio options…</string>
     <string name="v2_menu_more">More…</string>
     <string name="save_downloads_to_music">Save downloads to Music folder</string>
-    <string name="save_downloads_to_music_desc">Also keep each download as an M4A file in Music/NexaMusic, playable in any app</string>
+    <string name="save_downloads_to_music_desc">Also keep each download as an M4A file in Music/PikaMusic, playable in any app</string>
     <string name="audio_quality_settings">Audio Quality Settings</string>
     <string name="queue_playing_next">Playing Next</string>
     <string name="queue_playing_from">From %1$s</string>
@@ -651,6 +660,12 @@
     <string name="eq_preset_pop">Pop</string>
     <string name="eq_preset_jazz">Jazz</string>
     <string name="eq_preset_voice">Voice</string>
+    <string name="eq_preset_anime_opening">Anime Opening</string>
+    <string name="eq_preset_bass_tsunami">Bass Tsunami</string>
+    <string name="eq_preset_midnight_phonk">Midnight Phonk</string>
+    <string name="eq_preset_rezero_ethereal">Silver Astral</string>
+    <string name="eq_preset_hinokami_live">Hinokami Live</string>
+    <string name="eq_preset_lofi_vinyl">Lo-Fi Vinyl</string>
     <string name="eq_preset_dolby_open">Dolby Open</string>
     <string name="eq_preset_dolby_rich">Dolby Rich</string>
     <string name="eq_preset_dolby_focused">Dolby Focused</string>

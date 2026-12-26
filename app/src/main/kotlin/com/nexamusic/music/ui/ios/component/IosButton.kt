@@ -8,6 +8,7 @@ package com.nexamusic.music.ui.ios.component
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -43,6 +44,7 @@ import com.nexamusic.music.ui.ios.foundation.IosTheme
 import com.nexamusic.music.ui.ios.foundation.LocalIosContentColor
 import com.nexamusic.music.ui.ios.foundation.LocalIosTextStyle
 import com.nexamusic.music.ui.ios.foundation.iosGlass
+import com.nexamusic.music.ui.theme.paperPressIndent
 
 /**
  * SwiftUI's ButtonStyle. [Glass] and [GlassProminent] are the iOS 26 materials; the
@@ -135,10 +137,35 @@ fun IosButton(
             if (tint.isSpecified || role == IosButtonRole.Destructive) resolvedTint else colors.label
     }
 
+    val paperSpec = com.nexamusic.music.ui.theme.LocalDecorationPaletteSpec.current?.takeIf { it.usesPaperSurface }
     val surface = when (style) {
         IosButtonStyle.Plain, IosButtonStyle.Borderless -> Modifier
-        IosButtonStyle.Bordered -> Modifier.clip(shape).background(colors.secondarySystemFill)
-        IosButtonStyle.BorderedProminent -> Modifier.clip(shape).background(resolvedTint)
+        IosButtonStyle.Bordered -> if (paperSpec != null) {
+            Modifier.paperPressIndent(
+                spec = paperSpec,
+                shape = shape,
+                fill = paperSpec.cardBackground,
+                cornerRadiusDp = metrics.radius,
+                borderWidth = 1.2.dp,
+                offsetEdge = 2.dp,
+                pressed = pressed,
+            )
+        } else {
+            Modifier.clip(shape).background(colors.secondarySystemFill)
+        }
+        IosButtonStyle.BorderedProminent -> if (paperSpec != null) {
+            Modifier.paperPressIndent(
+                spec = paperSpec,
+                shape = shape,
+                fill = resolvedTint,
+                cornerRadiusDp = metrics.radius,
+                borderWidth = 1.25.dp,
+                offsetEdge = 2.dp,
+                pressed = pressed,
+            )
+        } else {
+            Modifier.clip(shape).background(resolvedTint)
+        }
         IosButtonStyle.Glass -> Modifier.iosGlass(
             shape = shape,
             style = IosGlassStyle.Regular,

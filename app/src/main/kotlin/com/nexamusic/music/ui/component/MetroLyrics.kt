@@ -166,17 +166,18 @@ fun MetroLyricsLine(
     
     val targetAlpha = when {
         !isSynced || (isSelectionModeActive && isSelected) -> 1f
-        entry.isBackground || isActive -> activeAlpha
+        isActive -> activeAlpha
+        entry.isBackground && distanceFromCurrent == 0 -> focusedAlpha
         isAutoScrollActive && distanceFromCurrent >= 0 -> {
             when (distanceFromCurrent) {
                 0 -> focusedAlpha
-                1, 2 -> 0.2f
-                3 -> 0.15f
-                4 -> 0.1f
+                1, 2 -> 0.24f
+                3 -> 0.16f
+                4 -> 0.12f
                 else -> 0.08f
             }
         }
-        else -> 0.2f
+        else -> 0.22f
     }
 
     val animatedAlpha by animateFloatAsState(
@@ -202,7 +203,7 @@ fun MetroLyricsLine(
             else Color.Transparent
         )
         .padding(horizontal = 24.dp, vertical = (8 * lyricsLineSpacing).dp)
-        .blur(animatedBlur.dp)
+        .then(if (animatedBlur > 0.25f) Modifier.blur(animatedBlur.dp) else Modifier)
 
     val agentAlignment = singerLineAlignment(entry.agent, entry.isBackground, lyricsTextPosition)
     val agentTextAlign = singerTextAlign(entry.agent, entry.isBackground, lyricsTextPosition)

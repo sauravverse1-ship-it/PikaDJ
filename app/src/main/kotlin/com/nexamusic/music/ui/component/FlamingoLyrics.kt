@@ -16,7 +16,7 @@ import com.nexamusic.music.lyrics.primaryLyricLineIndex
 import com.nexamusic.music.ui.component.flamingo.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 
 /** Adapts persisted timing and text to the scrolling word renderer. */
 @Composable
@@ -38,10 +38,12 @@ fun FlamingoLyrics(
     val entries = remember(lines) {
         lines.map { line ->
             val words = line.wordsWithSpacing()
+            val wordsAreAbsolute = words.isNotEmpty() && line.time > 0L && words.any { (it.startTime * 1000).toLong() >= (line.time - 500L) }
+            val offsetMs = if (words.isNotEmpty() && !wordsAreAbsolute) line.time.toFloat() else 0f
             val runs = listOf(line.time.toFloat() to "") +
                 if (words.isEmpty()) listOf(line.time.toFloat() to line.text) else
                     words.map { word ->
-                        (word.endTime * 1000).toFloat() to word.text
+                        ((word.endTime * 1000).toFloat() + offsetMs) to word.text
                     }
             // Segment pairs carry end times; the final pair is secondary text.
             runs + listOf(line.time.toFloat() to "")
@@ -49,8 +51,14 @@ fun FlamingoLyrics(
     }
     val ends = remember(lines) {
         lines.mapIndexed { index, line ->
-            line.words?.lastOrNull()?.endTime?.times(1000)?.toFloat()
-                ?: (lines.getOrNull(index + 1)?.time ?: (line.time + 5000)).toFloat()
+            val lastWord = line.words?.lastOrNull()
+            val fallback = (lines.getOrNull(index + 1)?.time ?: (line.time + 5000)).toFloat()
+            if (lastWord != null) {
+                val rawEnd = (lastWord.endTime * 1000).toFloat()
+                if (rawEnd >= line.time.toFloat()) rawEnd else line.time.toFloat() + rawEnd
+            } else {
+                fallback
+            }
         }
     }
     val sides = remember(lines) { lines.map { it.agent == "v2" } }
@@ -67,9 +75,8 @@ fun FlamingoLyrics(
     LaunchedEffect(lines, isSynced) {
         if (!isSynced) return@LaunchedEffect
         while (true) {
-            // Word exposure only changes when the active word changes; sampling at 30 Hz
-            // keeps the glow responsive without driving this renderer at display refresh rate.
-            delay(33L)
+            // Lock sampling to VSync so word exposure matches Apple Music V3 smoothness.
+            withFrameNanos { }
             val position = playhead()
             val nextIndex = primaryLyricLineIndex(lines, position)
             if (current.intValue != nextIndex) current.intValue = nextIndex

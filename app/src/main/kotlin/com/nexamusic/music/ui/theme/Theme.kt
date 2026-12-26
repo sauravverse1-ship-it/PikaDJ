@@ -78,28 +78,52 @@ fun NexaMusicTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     pureBlack: Boolean = false,
     themeColor: Color = DefaultThemeColor,
+    decorationTheme: AppDecorationTheme = AppDecorationTheme.DEFAULT,
+    paperLightMode: Boolean = true,
+    lowEndPerformance: Boolean = false,
+    paperTextureStyle: PaperTextureStyle = PaperTextureStyle.DOT_GRID,
+    decorationIntensity: DecorationIntensity = DecorationIntensity.BALANCED,
     content: @Composable () -> Unit,
 ) {
     val (pikaComicEnabled) = rememberPreference(PikaComicThemeKey, defaultValue = false)
 
-    // Keep iOS-style neutrals fixed; the user's theme color controls the accent only.
-    val iosColors = remember(darkTheme, themeColor, pikaComicEnabled) {
-        if (pikaComicEnabled) comicIosColors(PikaComicTokens.PopRed)
-        else if (darkTheme) darkIosColors(themeColor) else lightIosColors(themeColor)
+    val decorationSpec = remember(decorationTheme, darkTheme, pureBlack, paperLightMode, themeColor, pikaComicEnabled) {
+        if (pikaComicEnabled) null
+        else decorationTheme.paletteSpec(
+            darkTheme = darkTheme,
+            pureBlack = pureBlack,
+            paperLightMode = paperLightMode,
+            fallbackAccent = themeColor,
+        )
+    }
+    val effectiveDark = if (pikaComicEnabled) false else (decorationSpec?.isDark ?: darkTheme)
+    val effectiveAccent = if (pikaComicEnabled) PikaComicTokens.PopRed else (decorationSpec?.accentColor ?: themeColor)
+
+    // Keep iOS-style neutrals fixed when DEFAULT; override cleanly for Pika Comic or decoration themes.
+    val iosColors = remember(effectiveDark, effectiveAccent, decorationSpec, pikaComicEnabled) {
+        when {
+            pikaComicEnabled -> comicIosColors(PikaComicTokens.PopRed)
+            decorationSpec != null -> decorationSpec.toIosColors()
+            effectiveDark -> darkIosColors(effectiveAccent)
+            else -> lightIosColors(effectiveAccent)
+        }
     }
     val baseColorScheme = remember(iosColors, pikaComicEnabled) {
         if (pikaComicEnabled) comicMaterialColorScheme(PikaComicTokens.PopRed) else iosColorScheme(iosColors)
     }
 
     val (appTextColorInt) = rememberPreference(AppTextColorKey, defaultValue = 0)
+    val (themeOverrideControls) = rememberPreference(com.nexamusic.music.constants.ThemeOverrideControlsKey, defaultValue = true)
 
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, themeColor, appTextColorInt, pikaComicEnabled) {
+    val colorScheme = remember(baseColorScheme, pureBlack, effectiveDark, effectiveAccent, appTextColorInt, decorationSpec, pikaComicEnabled) {
         if (pikaComicEnabled) baseColorScheme
         else {
-            val withBlack = if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
-            // Keep text roles neutral; the theme accent is for interactive elements. Hero screens
-            // derive their tint from artwork, and the explicit text-color setting still wins.
-            if (appTextColorInt != 0) withBlack.flatText(Color(appTextColorInt)) else withBlack
+            val withDecoration = if (decorationSpec != null) {
+                baseColorScheme.applyDecorationSpec(decorationSpec, pureBlack)
+            } else {
+                if (effectiveDark && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
+            }
+            if (appTextColorInt != 0) withDecoration.flatText(Color(appTextColorInt)) else withDecoration
         }
     }
 
@@ -127,7 +151,13 @@ fun NexaMusicTheme(
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPikaComicEnabled provides pikaComicEnabled,
-        LocalAccentColor provides resolvedAccent,
+        LocalAccentColor provides effectiveAccent,
+        LocalAppDecorationTheme provides (if (pikaComicEnabled) AppDecorationTheme.DEFAULT else decorationTheme),
+        LocalDecorationPaletteSpec provides (if (pikaComicEnabled) null else decorationSpec),
+        LocalThemeOverrideControls provides themeOverrideControls,
+        LocalLowEndPerformanceMode provides lowEndPerformance,
+        LocalPaperTextureStyle provides paperTextureStyle,
+        LocalDecorationIntensity provides decorationIntensity,
         // Vibrator-backed: fires even with the system touch-vibration switch off.
         androidx.compose.ui.platform.LocalHapticFeedback provides rememberAppHaptics(),
         // The shared top bar sits outside screen themes, so expose the user's text override here.
@@ -135,15 +165,15 @@ fun NexaMusicTheme(
             when {
                 pikaComicEnabled -> PikaComicTokens.InkBlack
                 appTextColorInt != 0 -> Color(appTextColorInt)
-                else -> accentTextColor(themeColor, darkTheme)
+                else -> accentTextColor(effectiveAccent, effectiveDark)
             }
         ),
     ) {
         IosTheme(
-            darkTheme = resolvedDark,
-            accent = resolvedAccent,
+            darkTheme = effectiveDark,
+            accent = effectiveAccent,
+            overrideColors = if (pikaComicEnabled || decorationSpec != null) iosColors else null,
             typography = resolvedIosTypography,
-            overrideColors = if (pikaComicEnabled) iosColors else null,
         ) {
             // Keeps unported screens on the app palette while they still use Material3.
             MaterialTheme(
