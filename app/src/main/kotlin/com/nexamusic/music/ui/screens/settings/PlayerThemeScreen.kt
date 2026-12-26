@@ -181,7 +181,7 @@ fun PlayerThemeScreen(
         UseAppleMusicPlayerKey, defaultValue = true
     )
     val (playerLook, onPlayerLookChange) = rememberEnumPreference(
-        PlayerLookKey, defaultValue = PlayerLook.SQUARED
+        PlayerLookKey, defaultValue = PlayerLook.HERO
     )
     val (showPlayerThumbnailShadow, onShowPlayerThumbnailShadowChange) = rememberPreference(
         ShowPlayerThumbnailShadowKey, defaultValue = false

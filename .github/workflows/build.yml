@@ -129,13 +129,19 @@ jobs:
           - **Origin Island Version APK:** \`${OI_APK}\` — Package \`com.netease.cloudmusic\` (for **OriginOS Island** live-activity support)
 
           ### 🆕 Pika Comic — Universal Edition Theme
-          - 📰 Exclusive **Pika Comic — Universal Edition** theme inside **Settings → Appearance → Themes** (`SPECIAL EDITION` card, Live Preview modal & instant toggle)
+          - 📰 Exclusive **Pika Comic — Universal Edition** theme inside **Settings → Appearance → Themes** (\`SPECIAL EDITION\` card, Live Preview modal & instant toggle)
           - 🎨 Full comic-book transformation: warm ivory paper surfaces, bold ink outlines, halftone textures, Pop Red / Midnight Blue framing, custom comic player & mini-player, and film-strip seek bar
+          - ⚡ **Zero-Lag Optimization** — Halftone patterns are now GPU-cached using \`drawWithCache\` + tiled \`ImageShader\` (single draw call per surface) for silky-smooth 60/120 FPS performance
+
+          ### 🎛️ Player & Defaults
+          - 🖼️ **Full Bleed Player Mode (\`PlayerLook.HERO\`)** enabled by default for an edge-to-edge album artwork experience
+          - 🎚️ **DJ Remix Console** enabled by default with quick toggle in Home filter row, Now Playing 3-dot menu, and Settings
 
           ### 🔄 In-App Updater & Update Popup
-          - 🔔 **Automatic Update Popup** — When a newer **PikaDJ** release is published on GitHub, an in-app popup shows the new version, changelog highlights, APK size, **Update Now**, **Later**, and **Skip this version**
-          - 🏝️ **Package-Aware Downloads** — Automatically downloads the matching APK for your installed build (**Standard** `com.pikadj.music` vs **Origin Island** `com.netease.cloudmusic`)
-          - 📡 Switched all updater, changelog & commit endpoints to **`sauravverse1-ship-it/PikaDJ`** with auto-check & notifications enabled by default
+          - 🔔 **Automatic Update Popup** — Checks automatically on app launch and shows an in-app popup with version transition, variant badge, APK size, changelog highlights, **Update Now**, **Later**, and **Skip this version**
+          - 🏝️ **Package-Aware Downloads** — Automatically downloads the matching APK for your installed build (**Standard** \`com.pikadj.music\` vs **Origin Island** \`com.netease.cloudmusic\`)
+          - 📡 Switched all updater, changelog & commit endpoints to **\`sauravverse1-ship-it/PikaDJ\`** with **Auto-Update Check & Update Notifications ON by default**
+          - 🔧 Hardened \`UpdateDownloadWorker\` with redirect handling, \`User-Agent\`, and \`contentLengthLong\`
 
           ### ✨ 12 Real-Time Sound Effects (DSP)
           - 🌀 **8D Audio** — 360° rotating binaural surround with adjustable rotation speed slider

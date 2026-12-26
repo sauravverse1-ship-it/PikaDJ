@@ -533,7 +533,7 @@ private fun PlayerV2Content(
         }
     }
 
-    val selectedLook by rememberEnumPreference(key = PlayerLookKey, defaultValue = PlayerLook.SQUARED)
+    val selectedLook by rememberEnumPreference(key = PlayerLookKey, defaultValue = PlayerLook.HERO)
     val playerLook = if (auxiliaryPageState != null) PlayerLook.SQUARED else selectedLook
     val isHeroLook = playerLook == PlayerLook.HERO
     androidx.compose.runtime.DisposableEffect(Unit) {
