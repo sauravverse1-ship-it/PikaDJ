@@ -582,8 +582,8 @@ fun ComicCircularControl(
 }
 
 /**
- * Signature **Film-Strip Seek Bar** — matches reference screenshots:
- * inline `[elapsed]  [wobbly hand-inked film strip with animated scrolling sprockets]  [duration]`.
+ * Signature **Anime Cinema-Reel Seek Bar** — sleek dark ink frame with crisp tick marks,
+ * glowing accent-to-ivory progress fill & luminous pearl thumb with halo.
  */
 @Composable
 fun ComicFilmStripSeekBar(
@@ -607,10 +607,10 @@ fun ComicFilmStripSeekBar(
         val tr = rememberInfiniteTransition(label = "filmScroll")
         tr.animateFloat(
             initialValue = 0f,
-            targetValue = 11.5f,
+            targetValue = 12f,
             animationSpec = infiniteRepeatable(
                 animation = tween(
-                    durationMillis = if (config.animationMode == ComicAnimationMode.FULL) 520 else 950,
+                    durationMillis = if (config.animationMode == ComicAnimationMode.FULL) 720 else 1200,
                     easing = LinearEasing,
                 ),
                 repeatMode = RepeatMode.Restart,
@@ -627,15 +627,16 @@ fun ComicFilmStripSeekBar(
         Text(
             text = formatComicTime(displayPositionMs),
             fontFamily = PikaComicTokens.BodyFont,
-            fontWeight = FontWeight.Black,
-            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 11.5.sp,
+            letterSpacing = 0.4.sp,
             color = palette.deepInk,
             modifier = Modifier.width(36.dp),
         )
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(36.dp)
+                .height(34.dp)
                 .pointerInput(safeDuration) {
                     detectTapGestures { offset ->
                         val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -662,56 +663,50 @@ fun ComicFilmStripSeekBar(
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val stripHeight = 29.dp.toPx()
+                val stripHeight = 20.dp.toPx()
                 val stripTop = (size.height - stripHeight) / 2f
-                val corner = 11.dp.toPx()
+                val corner = 10.dp.toPx()
 
-                // Slight hand-inked double outer body for authentic comic film-strip silhouette
+                // Sleek cinema-frame capsule
                 drawRoundRect(
                     color = palette.deepInk,
                     topLeft = Offset(0f, stripTop),
                     size = Size(size.width, stripHeight),
                     cornerRadius = CornerRadius(corner, corner),
                 )
-                drawRoundRect(
-                    color = palette.deepInk,
-                    topLeft = Offset(-1.2.dp.toPx(), stripTop + 0.8.dp.toPx()),
-                    size = Size(size.width + 2.4.dp.toPx(), stripHeight - 1.4.dp.toPx()),
-                    cornerRadius = CornerRadius(corner + 1.dp.toPx(), corner + 1.dp.toPx()),
-                    style = Stroke(width = 2.dp.toPx()),
-                )
 
-                val holeW = 5.6.dp.toPx()
-                val holeH = 3.2.dp.toPx()
-                val holeGap = 11.5.dp.toPx()
+                // Subtle scrolling film-frame micro ticks (razor refined, never bulky)
+                val tickGap = 12.dp.toPx()
                 val shift = holeScroll.dp.toPx()
-                var x = 9.dp.toPx() - shift
-                while (x + holeW < size.width - 6.dp.toPx()) {
-                    if (x >= 4.dp.toPx()) {
-                        drawRoundRect(
-                            color = palette.paper,
-                            topLeft = Offset(x, stripTop + 2.6.dp.toPx()),
-                            size = Size(holeW, holeH),
-                            cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
+                var x = 10.dp.toPx() - shift
+                while (x < size.width - 10.dp.toPx()) {
+                    if (x >= 8.dp.toPx()) {
+                        drawLine(
+                            color = palette.paper.copy(alpha = 0.28f),
+                            start = Offset(x, stripTop + 2.5.dp.toPx()),
+                            end = Offset(x, stripTop + 5.dp.toPx()),
+                            strokeWidth = 1.2.dp.toPx(),
+                            cap = StrokeCap.Round,
                         )
-                        drawRoundRect(
-                            color = palette.paper,
-                            topLeft = Offset(x, stripTop + stripHeight - 2.6.dp.toPx() - holeH),
-                            size = Size(holeW, holeH),
-                            cornerRadius = CornerRadius(0.8.dp.toPx(), 0.8.dp.toPx()),
+                        drawLine(
+                            color = palette.paper.copy(alpha = 0.28f),
+                            start = Offset(x, stripTop + stripHeight - 5.dp.toPx()),
+                            end = Offset(x, stripTop + stripHeight - 2.5.dp.toPx()),
+                            strokeWidth = 1.2.dp.toPx(),
+                            cap = StrokeCap.Round,
                         )
                     }
-                    x += holeGap
+                    x += tickGap
                 }
 
                 val trackLeft = 10.dp.toPx()
                 val trackRight = size.width - 10.dp.toPx()
                 val trackW = (trackRight - trackLeft).coerceAtLeast(1f)
                 val trackY = size.height / 2f
-                val trackH = 5.dp.toPx()
+                val trackH = 3.8.dp.toPx()
 
                 drawLine(
-                    color = Color(0xFF5A534B),
+                    color = palette.paper.copy(alpha = 0.22f),
                     start = Offset(trackLeft, trackY),
                     end = Offset(trackRight, trackY),
                     strokeWidth = trackH,
@@ -720,32 +715,27 @@ fun ComicFilmStripSeekBar(
 
                 val thumbX = trackLeft + trackW * displayFraction
                 drawLine(
-                    color = palette.paper,
+                    color = palette.red,
                     start = Offset(trackLeft, trackY),
                     end = Offset(thumbX, trackY),
                     strokeWidth = trackH,
                     cap = StrokeCap.Round,
                 )
 
-                // Crisp ivory circular thumb with signature PikaDJ accent core dot
-                drawCircle(
-                    color = palette.paper,
-                    radius = 8.4.dp.toPx(),
-                    center = Offset(thumbX, trackY),
-                )
-                drawCircle(
-                    color = palette.red,
-                    radius = 2.8.dp.toPx(),
-                    center = Offset(thumbX, trackY),
-                )
+                // Luminous pearl thumb with crisp ink halo & glowing crimson core
+                drawCircle(color = palette.red.copy(alpha = 0.30f), radius = 11.dp.toPx(), center = Offset(thumbX, trackY))
+                drawCircle(color = palette.paper, radius = 7.4.dp.toPx(), center = Offset(thumbX, trackY))
+                drawCircle(color = palette.deepInk, radius = 7.4.dp.toPx(), center = Offset(thumbX, trackY), style = Stroke(width = 1.6.dp.toPx()))
+                drawCircle(color = palette.red, radius = 2.6.dp.toPx(), center = Offset(thumbX, trackY))
             }
         }
         Text(
             text = formatComicTime(safeDuration),
             fontFamily = PikaComicTokens.BodyFont,
-            fontWeight = FontWeight.Black,
-            fontSize = 12.sp,
-            color = palette.deepInk,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.5.sp,
+            letterSpacing = 0.4.sp,
+            color = palette.inkGrey,
             modifier = Modifier.width(36.dp),
         )
     }
@@ -824,46 +814,58 @@ fun ComicHeroPlayButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Always-visible orbiting dashed ink ring with ink bead dots (exact reference match)
+        // Celestial counter-rotating dual rings with diamond star nodes (Anime Premium)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val outerR = size.minDimension / 2f - 4.dp.toPx()
+            val outerR = size.minDimension / 2f - 3.dp.toPx()
+            val innerR = outerR - 6.dp.toPx()
             rotate(degrees = spin, pivot = center) {
                 drawCircle(
-                    color = palette.deepInk,
+                    color = palette.deepInk.copy(alpha = 0.85f),
                     radius = outerR,
                     center = center,
                     style = Stroke(
-                        width = 2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
+                        width = 1.4.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 9f), 0f),
                     ),
                 )
-                for (i in 0 until 8) {
-                    val rad = Math.toRadians((i * 45.0))
+                for (i in 0 until 4) {
+                    val rad = Math.toRadians(i * 90.0)
                     val px = center.x + outerR * cos(rad).toFloat()
                     val py = center.y + outerR * sin(rad).toFloat()
                     drawCircle(
-                        color = palette.deepInk,
-                        radius = if (i % 2 == 0) 3.2.dp.toPx() else 2.2.dp.toPx(),
+                        color = if (i % 2 == 0) palette.red else palette.deepInk,
+                        radius = if (i % 2 == 0) 3.dp.toPx() else 2.dp.toPx(),
                         center = Offset(px, py),
                     )
                 }
             }
+            rotate(degrees = -spin * 0.7f, pivot = center) {
+                drawCircle(
+                    color = palette.red.copy(alpha = 0.35f),
+                    radius = innerR,
+                    center = center,
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 12f), 0f),
+                    ),
+                )
+            }
         }
-        // Solid black ink center button with crisp ivory icon
+        // Solid obsidian ink center button with subtle crisp crimson rim glow
         Box(
             modifier = Modifier
-                .size(66.dp)
+                .size(64.dp)
                 .clip(CircleShape)
                 .background(palette.deepInk)
-                .border(2.2.dp, palette.deepInk, CircleShape),
+                .border(1.8.dp, if (isPlaying) palette.red.copy(alpha = 0.75f) else palette.deepInk, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (isPlaying) pauseIcon else playIcon,
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 tint = palette.paper,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(30.dp),
             )
         }
     }

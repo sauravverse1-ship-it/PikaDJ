@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -80,13 +77,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -120,13 +118,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-/** Diagonal comic panel clip rising ~8.5° from left to right. */
-private class DiagonalComicPanelShape(
+/** Razor-sleek cinematic diagonal panel shape (~5.5° Japanese artbook cut). */
+private class AnimeFrameShape(
     private val leftBottomFrac: Float = 0.96f,
-    private val rightBottomFrac: Float = 0.78f,
+    private val rightBottomFrac: Float = 0.85f,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val path = Path().apply {
@@ -141,15 +140,14 @@ private class DiagonalComicPanelShape(
 }
 
 /**
- * **PIKA DJ — COMIC UNIVERSE 2.0** Flagship Player — faithful to the supplied
- * manga / retro-comic broadcast reference design:
- * - Diagonal halftone-screened artwork hero panel (+ live Canvas video!)
- * - Tilted `CHANNEL 94 • ON AIR` pill, pager dots, `MEANWHILE, ON CHANNEL 94...` caption box
- * - City-spike ink silhouette + torn-ivory diagonal ribbon + gradient halftone fade band
- * - Tilted heavy display title with hard offset shadow + `STARRING` badge & script artist
- * - Inline film-strip seek bar (`elapsed  [film strip]  duration`)
- * - Orbiting beaded dashed ring Hero Play/Pause (solid ink circle)
- * - Hand-inked floating bottom dock (`Lyrics · Queue · DJ · FX · Sound`)
+ * **PIKA DJ — ANIME PREMIUM EDITION** (Collector's Japanese Editorial Player).
+ * - Crystal-clear ~58% cinematic hero artwork + live Canvas video (zero muddy dots on focal art)
+ * - Floating sakura/starlight bokeh particles + diagonal prism light beams
+ * - Bilingual `PIKADJ ◆ 再生中` pill, vertical Japanese obi margin stamp, sleek diamond status badge
+ * - Razor-thin double-hairline slanted sash + subtle edge-only screentone fade
+ * - High-contrast editorial display title with accent-tinted offset shadow & `ARTIST ◆` rule
+ * - Sleek cinema-reel seek bar + counter-rotating celestial Hero Play button
+ * - Uncluttered frosted-paper Obi Dock (`Lyrics · Queue · DJ · FX · Sound`)
  */
 @Composable
 fun PikaComicPlayer(
@@ -181,7 +179,7 @@ fun PikaComicPlayer(
     var showSoundEffects by remember { mutableStateOf(false) }
     var adaptiveAccent by remember(mediaMetadata.id) { mutableStateOf<Color?>(null) }
 
-    // Sample bold editorial halftone tint directly from the album artwork when enabled
+    // Sample vibrant anime-poster dominant accent from the cover art when enabled
     LaunchedEffect(mediaMetadata.id, mediaMetadata.thumbnailUrl, config.artworkAdaptiveAccent) {
         if (!config.artworkAdaptiveAccent || mediaMetadata.thumbnailUrl.isNullOrBlank()) {
             adaptiveAccent = null
@@ -197,7 +195,7 @@ fun PikaComicPlayer(
                     .build()
                 val bmp = loader.execute(req).image?.toBitmap() ?: return@runCatching null
                 val p = Palette.from(bmp).generate()
-                val argb = p.getVibrantColor(p.getDarkVibrantColor(p.getMutedColor(p.getDominantColor(0))))
+                val argb = p.getVibrantColor(p.getLightVibrantColor(p.getMutedColor(p.getDominantColor(0))))
                 if (argb != 0) Color(argb) else null
             }.getOrNull()
         }
@@ -215,109 +213,116 @@ fun PikaComicPlayer(
 
     val isSecondaryPlate = remember(mediaMetadata.id) { (mediaMetadata.id.hashCode() and 1) != 0 }
     val heroTint = adaptiveAccent ?: if (isSecondaryPlate) palette.blue else palette.red
-    val duotoneFilter = remember(config.artworkTreatment) { createComicDuotoneFilter(config.artworkTreatment) }
+    val duotoneFilter = remember(config.artworkTreatment) { createComicDuotoneFilter(config.artworkTreatment * 0.65f) }
     val artistLine = remember(mediaMetadata.artists) {
         mediaMetadata.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
     }
-    val subtleGrain = (0.025f * config.paperGrainIntensity * config.textureIntensity).coerceIn(0f, 0.06f)
-    val leftCut = 0.95f
-    val rightCut = 0.81f
-    val panelShape = remember { DiagonalComicPanelShape(leftCut, rightCut) }
+    val subtleGrain = (0.02f * config.paperGrainIntensity * config.textureIntensity).coerceIn(0f, 0.045f)
+    val leftCut = 0.96f
+    val rightCut = 0.85f
+    val panelShape = remember { AnimeFrameShape(leftCut, rightCut) }
 
-    // --- Crazy Comic GPU Animations (zero-lag transform layers) ---
+    // --- Fluid 120 FPS Anime Animations (strictly graphicsLayer) ---
     val animActive = config.animationMode != ComicAnimationMode.OFF
     val isFullAnim = config.animationMode == ComicAnimationMode.FULL
-    val titleSlam = remember { Animatable(0f) }
-    val artPunch = remember { Animatable(1f) }
+    val titleEnter = remember { Animatable(0f) }
+    val artSettle = remember { Animatable(1f) }
+    val katanaSweep = remember { Animatable(0f) }
     LaunchedEffect(mediaMetadata.id) {
         if (animActive) {
-            titleSlam.snapTo(-44f)
-            titleSlam.animateTo(0f, spring(dampingRatio = 0.44f, stiffness = 360f))
-        } else titleSlam.snapTo(0f)
-    }
-    LaunchedEffect(mediaMetadata.id) {
-        if (animActive) {
-            artPunch.snapTo(1.12f)
-            artPunch.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 280f))
-        } else artPunch.snapTo(1f)
-    }
-    val heartPop = remember { Animatable(1f) }
-    val likeBurst = remember { Animatable(0f) }
-    LaunchedEffect(isLiked) {
-        if (animActive && isLiked) {
-            heartPop.snapTo(0.72f)
-            launch { heartPop.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 520f)) }
-            likeBurst.snapTo(0f)
-            likeBurst.animateTo(1f, tween(durationMillis = 480))
+            titleEnter.snapTo(22f)
+            launch { titleEnter.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 360f)) }
+            katanaSweep.snapTo(0f)
+            launch { katanaSweep.animateTo(1f, tween(durationMillis = 680, easing = LinearEasing)) }
+            artSettle.snapTo(1.07f)
+            artSettle.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 220f))
+        } else {
+            titleEnter.snapTo(0f)
+            artSettle.snapTo(1f)
+            katanaSweep.snapTo(0f)
         }
     }
-    val livePulse = if (animActive) {
-        val tr = rememberInfiniteTransition(label = "comicHero")
-        val onAir = tr.animateFloat(
-            initialValue = 0.35f,
+
+    val heartPop = remember { Animatable(1f) }
+    val heartBloom = remember { Animatable(0f) }
+    LaunchedEffect(isLiked) {
+        if (animActive && isLiked) {
+            heartPop.snapTo(0.75f)
+            launch { heartPop.animateTo(1f, spring(dampingRatio = 0.40f, stiffness = 500f)) }
+            heartBloom.snapTo(0f)
+            heartBloom.animateTo(1f, tween(520))
+        }
+    }
+
+    val animValues = if (animActive) {
+        val tr = rememberInfiniteTransition(label = "animeMotion")
+        val glow = tr.animateFloat(
+            initialValue = 0.45f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(620, easing = LinearEasing), RepeatMode.Reverse),
-            label = "onAir",
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+            label = "glow",
         ).value
-        val stickerRock = tr.animateFloat(
-            initialValue = if (isFullAnim) -3.4f else -2.6f,
-            targetValue = if (isFullAnim) -0.9f else -1.8f,
-            animationSpec = infiniteRepeatable(tween(if (isFullAnim) 1900 else 3200, easing = LinearEasing), RepeatMode.Reverse),
-            label = "rock",
+        val drift = tr.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(if (isFullAnim) 7000 else 11000, easing = LinearEasing), RepeatMode.Restart),
+            label = "drift",
         ).value
         val kenBurns = if (isPlaying) {
             tr.animateFloat(
                 initialValue = 1f,
-                targetValue = if (isFullAnim) 1.09f else 1.045f,
-                animationSpec = infiniteRepeatable(tween(if (isFullAnim) 5500 else 9000, easing = LinearEasing), RepeatMode.Reverse),
-                label = "kenBurns",
+                targetValue = if (isFullAnim) 1.07f else 1.035f,
+                animationSpec = infiniteRepeatable(tween(if (isFullAnim) 6500 else 11000, easing = LinearEasing), RepeatMode.Reverse),
+                label = "kb",
             ).value
         } else 1f
-        val spikeBounce = if (isPlaying) {
+        val beatPulse = if (isPlaying) {
             val beatMs = (60_000f / (djState.deckA.bpm.takeIf { it > 40f } ?: 116f).coerceIn(50f, 200f)).toInt()
             tr.animateFloat(
-                initialValue = 0.96f,
-                targetValue = if (isFullAnim) 1.18f else 1.07f,
+                initialValue = 1f,
+                targetValue = if (isFullAnim) 1.06f else 1.025f,
                 animationSpec = infiniteRepeatable(tween(beatMs, easing = LinearEasing), RepeatMode.Reverse),
-                label = "spikeBounce",
+                label = "beat",
             ).value
         } else 1f
-        listOf(onAir, stickerRock, kenBurns, spikeBounce)
-    } else listOf(1f, -2.2f, 1f, 1f)
-    val onAirAlpha = livePulse[0]
-    val stickerAngle = livePulse[1]
-    val artZoom = livePulse[2] * artPunch.value
-    val spikeScaleY = livePulse[3]
+        listOf(glow, drift, kenBurns, beatPulse)
+    } else listOf(1f, 0.25f, 1f, 1f)
 
-    // Interactive comic onomatopoeia SFX pop toast on user taps
-    var sfxText by remember { mutableStateOf<String?>(null) }
-    var sfxTick by remember { mutableLongStateOf(0L) }
-    val sfxPop = remember { Animatable(0f) }
-    LaunchedEffect(sfxTick) {
-        if (sfxText != null) {
-            sfxPop.snapTo(0f)
-            sfxPop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 540f))
-            delay(520L)
-            sfxPop.animateTo(0f, tween(220))
-            sfxText = null
+    val liveGlow = animValues[0]
+    val driftPhase = animValues[1]
+    val artZoom = animValues[2] * artSettle.value
+    val beatScale = animValues[3]
+
+    // Sleek anime banner toast on user action
+    var toastText by remember { mutableStateOf<String?>(null) }
+    var toastTick by remember { mutableLongStateOf(0L) }
+    val toastAnim = remember { Animatable(0f) }
+    LaunchedEffect(toastTick) {
+        if (toastText != null) {
+            toastAnim.snapTo(0f)
+            toastAnim.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 480f))
+            delay(560L)
+            toastAnim.animateTo(0f, tween(240))
+            toastText = null
         }
     }
-    fun fireSfx(word: String) {
-        sfxText = word
-        sfxTick++
+    fun fireBanner(word: String) {
+        toastText = word
+        toastTick++
     }
-    val burstLabel = when {
-        !isPlaying -> "HOLD"
-        activeEffect != AudioEffectStyle.NONE -> "FX ON!"
-        hasCanvasVideo -> "CANVAS"
-        djState.deckA.bpm > 40f -> "${djState.deckA.bpm.roundToInt()}"
-        else -> "SPIN!"
-    }
-    val liveHeaderLabel = when {
+
+    val liveTag = when {
         activeEffect != AudioEffectStyle.NONE -> activeEffect.title.uppercase().take(10)
         djState.deckA.bpm > 40f -> "${djState.deckA.bpm.roundToInt()} BPM"
         hasCanvasVideo -> "CANVAS"
         else -> "HI-FI"
+    }
+    val diamondLabel = when {
+        !isPlaying -> "PAUSE"
+        activeEffect != AudioEffectStyle.NONE -> "FX"
+        hasCanvasVideo -> "LIVE"
+        djState.deckA.bpm > 40f -> "${djState.deckA.bpm.roundToInt()}"
+        else -> "OP"
     }
 
     Box(
@@ -327,18 +332,17 @@ fun PikaComicPlayer(
             .comicPaperGrain(inkColor = palette.ink, intensity = subtleGrain),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 1. TOP DIAGONAL HALFTONE-SCREENED ARTWORK HERO (~51% height)
+            // 1. CRYSTAL-CLEAR CINEMATIC ANIME HERO (~58% height)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.54f),
+                    .weight(0.58f),
             ) {
-                // Clipped artwork + Canvas + halftone dot screen + city spikes
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(panelShape)
-                        .background(heroTint),
+                        .background(palette.deepInk),
                 ) {
                     AsyncImage(
                         model = mediaMetadata.thumbnailUrl,
@@ -353,7 +357,7 @@ fun PikaComicPlayer(
                             },
                     )
 
-                    // Live Spotify / Apple Canvas video stays visible underneath halftone
+                    // Live Canvas video stays razor-sharp with zero muddy dots covering it
                     if (canvasController != null && hasCanvasVideo) {
                         com.nexamusic.music.ui.player.CanvasVideoSurface(
                             controller = canvasController,
@@ -362,221 +366,211 @@ fun PikaComicPlayer(
                         )
                     }
 
-                    // Crisp gallery-grade wash: clear focal center for cover/Canvas, bold Ben-Day dots at edges
+                    // Diagonal Shinkai-style prism light beams + silky cinematic top/bottom scrim
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.verticalGradient(
-                                    0f to heroTint.copy(alpha = 0.24f),
-                                    0.45f to Color.Transparent,
-                                    0.80f to heroTint.copy(alpha = 0.26f),
-                                    1f to palette.deepInk.copy(alpha = 0.52f),
+                                Brush.linearGradient(
+                                    0f to heroTint.copy(alpha = 0.20f),
+                                    0.42f to Color.Transparent,
+                                    0.65f to palette.paper.copy(alpha = 0.08f),
+                                    1f to palette.deepInk.copy(alpha = 0.42f),
                                 )
                             )
-                            .comicHalftoneScreen(
-                                dotColor = heroTint.copy(alpha = 0.28f),
-                                shadowDotColor = palette.deepInk.copy(alpha = 0.20f),
-                                spacingDp = 7.dp,
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to palette.deepInk.copy(alpha = 0.44f),
+                                    0.22f to Color.Transparent,
+                                    0.72f to Color.Transparent,
+                                    1f to palette.deepInk.copy(alpha = 0.50f),
+                                )
                             )
+                            .animeLightBeams(accentColor = heroTint.copy(alpha = 0.14f))
                     )
 
-                    // Manga radial corner action speed-lines inside hero panel
+                    // Floating anime starlight / sakura bokeh particles (gentle upward drift)
+                    if (animActive) {
+                        AnimeStarlightParticles(
+                            phase = driftPhase,
+                            tint = palette.paper,
+                            accent = heroTint,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    // Manga edge speed-lines + 45° corner screentone + crop framing brackets
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .comicRadialSpeedLines(
-                                lineColor = palette.paper.copy(alpha = 0.22f),
-                                accentColor = palette.deepInk.copy(alpha = 0.20f),
+                            .mangaPanelOverlays(
+                                inkColor = palette.deepInk.copy(alpha = 0.24f),
+                                lightColor = palette.paper.copy(alpha = 0.28f),
+                                accentColor = heroTint.copy(alpha = 0.42f),
+                                pulse = liveGlow,
                             )
                     )
 
-                    // City-spike / speed-line ink silhouettes pulsing to the beat
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleY = spikeScaleY
-                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.92f)
+                    // Diagonal katana-flash shimmer sweep across artwork on track change
+                    if (katanaSweep.value in 0.01f..0.99f) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cx = -size.width * 0.35f + katanaSweep.value * size.width * 1.75f
+                            val slash = Path().apply {
+                                moveTo(cx, 0f)
+                                lineTo(cx + 58.dp.toPx(), 0f)
+                                lineTo(cx - 86.dp.toPx(), size.height)
+                                lineTo(cx - 144.dp.toPx(), size.height)
+                                close()
                             }
-                            .comicSpikeSilhouette(
-                                inkColor = palette.deepInk.copy(alpha = 0.72f),
-                                leftCutFrac = leftCut,
-                                rightCutFrac = rightCut,
-                            )
+                            drawPath(slash, color = Color.White.copy(alpha = (1f - katanaSweep.value) * 0.34f))
+                        }
+                    }
+                }
+
+                // Authentic Manga vertical narration speech box on upper-left of artwork
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, top = 62.dp)
+                        .graphicsLayer { rotationZ = -2f + (liveGlow - 0.7f) * 1.4f }
+                        .background(palette.paper.copy(alpha = 0.94f), RoundedCornerShape(3.dp))
+                        .border(1.8.dp, palette.deepInk, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 5.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = if (isPlaying) "音\n楽\n中" else "停\n止",
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        color = palette.deepInk,
                     )
                 }
 
-                // Translucent masking-tape corner strip on top-right
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 18.dp, y = 26.dp)
-                        .rotate(32f)
-                        .width(86.dp)
-                        .height(18.dp)
-                        .background(palette.vintagePaper.copy(alpha = 0.62f))
-                        .border(1.dp, palette.deepInk.copy(alpha = 0.22f))
-                )
-
-                // Jagged comic starburst SFX badge pulsing to BPM
-                ComicStarburstBadge(
-                    text = burstLabel,
-                    fillColor = if (isPlaying) palette.red else palette.deepInk,
-                    borderColor = palette.deepInk,
-                    textColor = palette.paper,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 14.dp, top = 28.dp)
-                        .graphicsLayer {
-                            rotationZ = 11f + (stickerAngle + 2f) * 1.4f
-                            scaleX = spikeScaleY.coerceIn(0.95f, 1.12f)
-                            scaleY = spikeScaleY.coerceIn(0.95f, 1.12f)
-                        },
-                )
-
-                // Diagonal torn-ivory ribbon + double thick hand-inked borders + halftone fade band
+                // Razor-thin double-hairline angled sash + subtle edge screentone fade
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .comicDiagonalCutBand(
+                        .animeDiagonalSash(
                             paperColor = palette.paper,
                             inkColor = palette.deepInk,
-                            dotColor = palette.ink.copy(alpha = 0.24f),
+                            accentColor = heroTint,
                             leftCutFrac = leftCut,
                             rightCutFrac = rightCut,
                         )
                 )
 
-                // Original PikaDJ edition stamp overlapping the diagonal gutter ribbon
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 18.dp, bottom = 36.dp)
-                        .graphicsLayer { rotationZ = -7f }
-                        .background(palette.paper, RoundedCornerShape(4.dp))
-                        .border(2.dp, palette.deepInk, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = "PIKADJ PRESS",
-                        fontFamily = PikaComicTokens.BodyFont,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 8.sp,
-                        letterSpacing = 0.9.sp,
-                        color = palette.red,
-                    )
-                }
-
-                // Top overlay controls: [⌄]  [CHANNEL 94 • ON AIR + dots]  [⋯]
+                // Top Editorial Overlay Bar: [⌄]  [PIKADJ ◆ LIVE / 再生中]  [⋯]
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,
                     ) {
-                        ComicCircularControl(
+                        AnimeGlassControl(
                             icon = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "Collapse",
                             onClick = { state.collapseSoft() },
-                            size = 44.dp,
-                            iconSize = 26.dp,
-                            borderWidth = 2.6.dp,
-                            shadowOffset = 3.dp,
                         )
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(top = 2.dp),
                         ) {
-                            // Original PikaDJ FM live broadcast badge (shows live BPM / active FX / Canvas)
+                            // Bilingual Japanese-editorial live capsule
                             Row(
                                 modifier = Modifier
-                                    .graphicsLayer { rotationZ = stickerAngle * 0.85f }
-                                    .background(palette.deepInk, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(palette.deepInk.copy(alpha = 0.78f))
+                                    .border(1.dp, palette.paper.copy(alpha = 0.36f), RoundedCornerShape(99.dp))
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
                                 Text(
-                                    text = "PIKADJ FM",
+                                    text = "PIKADJ",
                                     fontFamily = PikaComicTokens.BodyFont,
                                     fontWeight = FontWeight.Black,
-                                    fontStyle = FontStyle.Italic,
-                                    fontSize = 10.5.sp,
-                                    letterSpacing = 0.6.sp,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 1.6.sp,
                                     color = palette.paper,
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .size(6.5.dp)
+                                        .size(6.dp)
                                         .graphicsLayer {
-                                            alpha = onAirAlpha
-                                            scaleX = 0.85f + 0.35f * onAirAlpha
-                                            scaleY = 0.85f + 0.35f * onAirAlpha
+                                            rotationZ = 45f
+                                            alpha = liveGlow
+                                            scaleX = 0.85f + 0.3f * liveGlow
+                                            scaleY = 0.85f + 0.3f * liveGlow
                                         }
-                                        .clip(CircleShape)
-                                        .background(palette.red)
+                                        .background(heroTint)
                                 )
                                 Text(
-                                    text = liveHeaderLabel,
+                                    text = liveTag,
                                     fontFamily = PikaComicTokens.BodyFont,
-                                    fontWeight = FontWeight.Black,
-                                    fontStyle = FontStyle.Italic,
+                                    fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
-                                    letterSpacing = 0.5.sp,
-                                    color = palette.paper,
+                                    letterSpacing = 0.9.sp,
+                                    color = palette.paper.copy(alpha = 0.92f),
                                 )
                             }
-                            // 3 small pager indicator dots (Cover · Lyrics · Queue)
-                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.deepInk.copy(alpha = 0.85f))
-                                        .clickable { onOpenLyrics() }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (isPlaying) "再生中" else "一時停止",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.2.sp,
+                                    color = palette.paper.copy(alpha = 0.82f),
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.paper)
-                                        .border(1.dp, palette.deepInk, CircleShape)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.deepInk.copy(alpha = 0.85f))
-                                        .clickable { onOpenQueue() }
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.paper.copy(alpha = 0.45f))
+                                            .clickable { onOpenLyrics() }
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(14.dp)
+                                            .height(4.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.paper)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.paper.copy(alpha = 0.45f))
+                                            .clickable { onOpenQueue() }
+                                    )
+                                }
                             }
                         }
 
                         Box {
-                            ComicCircularControl(
+                            AnimeGlassControl(
                                 icon = Icons.Rounded.MoreHoriz,
                                 contentDescription = "More options",
                                 onClick = { showMenu = true },
-                                size = 44.dp,
-                                iconSize = 24.dp,
-                                borderWidth = 2.6.dp,
-                                shadowOffset = 3.dp,
                             )
                             DropdownMenu(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 modifier = Modifier
                                     .background(palette.paper)
-                                    .border(2.4.dp, palette.deepInk, RoundedCornerShape(8.dp)),
+                                    .border(1.6.dp, palette.deepInk, RoundedCornerShape(10.dp)),
                             ) {
                                 DropdownMenuItem(
                                     text = { Text("DJ Remix Console", fontWeight = FontWeight.Bold, color = palette.ink) },
@@ -589,7 +583,7 @@ fun PikaComicPlayer(
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Sound Effects (${activeEffect.title})", fontWeight = FontWeight.Bold, color = palette.ink) },
-                                    leadingIcon = { Icon(Icons.Rounded.Equalizer, null, tint = palette.red) },
+                                    leadingIcon = { Icon(Icons.Rounded.Equalizer, null, tint = heroTint) },
                                     onClick = {
                                         showMenu = false
                                         showSoundEffects = true
@@ -606,7 +600,7 @@ fun PikaComicPlayer(
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Share Issue Cover", fontWeight = FontWeight.Bold, color = palette.ink) },
-                                    leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.red) },
+                                    leadingIcon = { Icon(Icons.Rounded.Share, null, tint = heroTint) },
                                     onClick = {
                                         showMenu = false
                                         scope.launch {
@@ -632,162 +626,184 @@ fun PikaComicPlayer(
                             }
                         }
                     }
+                }
 
-                    // Tilted narration caption strip + live 5-bar ink VU meter
+                // Sleek angled anime diamond badge floating cleanly on the diagonal seam
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 22.dp, bottom = 22.dp)
+                        .graphicsLayer {
+                            scaleX = beatScale
+                            scaleY = beatScale
+                            rotationZ = 45f
+                        }
+                        .size(46.dp)
+                        .background(palette.deepInk, RoundedCornerShape(6.dp))
+                        .border(1.5.dp, heroTint, RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = diamondLabel,
+                        fontFamily = PikaComicTokens.BodyFont,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                        color = palette.paper,
+                        modifier = Modifier.rotate(-45f),
+                    )
+                }
+
+                // Subtle Japanese edition stamp bottom-left of hero seam
+                if (isPlaying) {
                     Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 20.dp, bottom = 32.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    rotationZ = stickerAngle - 0.5f
-                                    translationX = titleSlam.value * 0.45f
-                                }
-                                .background(palette.deepInk, RoundedCornerShape(2.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = when {
-                                    activeEffect != AudioEffectStyle.NONE -> "FX DECK • ${activeEffect.title.uppercase()}"
-                                    djState.deckA.bpm > 40f -> "NOW SPINNING • ${djState.deckA.bpm.roundToInt()} BPM"
-                                    hasCanvasVideo -> "CANVAS • LIVE SESSION"
-                                    else -> "ON THE TURNTABLE..."
-                                },
-                                fontFamily = PikaComicTokens.BodyFont,
-                                fontWeight = FontWeight.Black,
-                                fontStyle = FontStyle.Italic,
-                                fontSize = 10.5.sp,
-                                letterSpacing = 0.5.sp,
-                                color = palette.paper,
-                            )
-                        }
-                        if (isPlaying) {
-                            ComicEqualizerBars(color = palette.paper)
-                        }
+                        ComicEqualizerBars(color = palette.paper)
+                        Text(
+                            text = if (activeEffect != AudioEffectStyle.NONE) activeEffect.title.uppercase() else "NOW PLAYING",
+                            fontFamily = PikaComicTokens.BodyFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 1.4.sp,
+                            color = palette.paper.copy(alpha = 0.9f),
+                        )
                     }
                 }
             }
 
-            // 2. LOWER EDITORIAL CONTENT AREA (warm ivory paper + bold comic controls)
+            // 2. REFINED ANIME EDITORIAL LOWER DECK (clean, breathable, luxury contrast)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(0.46f)
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 18.dp, bottom = 12.dp)
+                    .weight(0.42f)
+                    .padding(horizontal = 22.dp)
+                    .padding(top = 12.dp, bottom = 14.dp)
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Gently angled heavy display title (cleaner readability) slamming in on track change
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            rotationZ = -1.1f
-                            translationX = titleSlam.value * density
-                        },
-                ) {
-                    Text(
-                        text = mediaMetadata.title.uppercase(),
-                        fontFamily = config.displayFont.toFontFamily(),
-                        fontWeight = FontWeight.Black,
-                        fontSize = 27.sp,
-                        lineHeight = 30.sp,
-                        letterSpacing = (-0.5).sp,
-                        color = palette.paperGrey,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.offset(x = 3.dp, y = 3.dp),
-                    )
-                    Text(
-                        text = mediaMetadata.title.uppercase(),
-                        fontFamily = config.displayFont.toFontFamily(),
-                        fontWeight = FontWeight.Black,
-                        fontSize = 27.sp,
-                        lineHeight = 30.sp,
-                        letterSpacing = (-0.5).sp,
-                        color = palette.deepInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // STARRING badge + script artist name + circular Like button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // High-contrast Title + Artist + Hairline rule + Elastic Heart
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(
+                        Column(
                             modifier = Modifier
-                                .rotate(-1.8f)
-                                .background(palette.red, RoundedCornerShape(4.dp))
-                                .border(1.6.dp, palette.deepInk, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                                .graphicsLayer {
+                                    translationY = titleEnter.value * density * 0.45f
+                                    rotationZ = -0.5f
+                                },
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(
-                                text = "BY",
-                                fontFamily = PikaComicTokens.BodyFont,
-                                fontWeight = FontWeight.Black,
-                                fontStyle = FontStyle.Italic,
-                                fontSize = 10.sp,
-                                letterSpacing = 0.8.sp,
-                                color = palette.paper,
-                            )
-                        }
-                        Text(
-                            text = artistLine,
-                            fontFamily = config.secondaryFont.toFontFamily(),
-                            fontWeight = FontWeight.Bold,
-                            fontStyle = FontStyle.Italic,
-                            fontSize = 20.sp,
-                            color = palette.deepInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Box(contentAlignment = Alignment.Center) {
-                        if (likeBurst.value in 0.01f..0.99f) {
-                            Canvas(modifier = Modifier.size(66.dp)) {
-                                val r = (22f + likeBurst.value * 26f) * density
-                                drawCircle(
-                                    color = palette.red.copy(alpha = (1f - likeBurst.value) * 0.85f),
-                                    radius = r,
-                                    style = Stroke(
-                                        width = 2.5.dp.toPx(),
-                                        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
-                                    ),
+                            Box {
+                                Text(
+                                    text = mediaMetadata.title.uppercase(),
+                                    fontFamily = config.displayFont.toFontFamily(),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 24.sp,
+                                    lineHeight = 27.sp,
+                                    letterSpacing = (-0.2).sp,
+                                    color = heroTint.copy(alpha = 0.22f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.offset(x = 2.dp, y = 2.dp),
+                                )
+                                Text(
+                                    text = mediaMetadata.title.uppercase(),
+                                    fontFamily = config.displayFont.toFontFamily(),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 24.sp,
+                                    lineHeight = 27.sp,
+                                    letterSpacing = (-0.2).sp,
+                                    color = palette.deepInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(heroTint, RoundedCornerShape(3.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = "ARTIST",
+                                        fontFamily = PikaComicTokens.BodyFont,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 8.sp,
+                                        letterSpacing = 1.sp,
+                                        color = palette.paper,
+                                    )
+                                }
+                                Text(
+                                    text = artistLine,
+                                    fontFamily = config.secondaryFont.toFontFamily(),
+                                    fontWeight = FontWeight.Bold,
+                                    fontStyle = FontStyle.Italic,
+                                    fontSize = 17.sp,
+                                    color = palette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        ComicCircularControl(
-                            icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = "Favourite",
-                            onClick = {
-                                if (!isLiked) fireSfx("POW! ♥")
-                                playerConnection.toggleLike()
-                            },
-                            size = 46.dp,
-                            iconSize = 22.dp,
-                            backgroundColor = palette.paper,
-                            iconTint = if (isLiked) palette.red else palette.deepInk,
-                            borderWidth = 2.6.dp,
-                            shadowOffset = 3.dp,
-                            modifier = Modifier.scale(heartPop.value),
+
+                        Box(contentAlignment = Alignment.Center) {
+                            if (heartBloom.value in 0.01f..0.99f) {
+                                Canvas(modifier = Modifier.size(62.dp)) {
+                                    drawCircle(
+                                        color = heroTint.copy(alpha = (1f - heartBloom.value) * 0.75f),
+                                        radius = (20f + heartBloom.value * 24f) * density,
+                                        style = Stroke(width = 1.8.dp.toPx()),
+                                    )
+                                }
+                            }
+                            ComicCircularControl(
+                                icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Favourite",
+                                onClick = {
+                                    if (!isLiked) fireBanner("SAVED ◆ お気に入り")
+                                    playerConnection.toggleLike()
+                                },
+                                size = 44.dp,
+                                iconSize = 21.dp,
+                                backgroundColor = palette.paper,
+                                iconTint = if (isLiked) heroTint else palette.deepInk,
+                                borderWidth = 1.7.dp,
+                                shadowOffset = 2.dp,
+                                modifier = Modifier.scale(heartPop.value),
+                            )
+                        }
+                    }
+
+                    // Minimal anime editorial hairline divider
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(modifier = Modifier.width(26.dp).height(2.dp).background(heroTint))
+                        Box(modifier = Modifier.weight(1f).height(0.8.dp).background(palette.ink.copy(alpha = 0.22f)))
+                        Text(
+                            text = "✧",
+                            fontSize = 9.sp,
+                            color = heroTint,
                         )
                     }
                 }
 
-                // Signature inline Film-Strip Seek Bar (`2:23 [film strip] 5:39`)
+                // Sleek Anime Cinema-Reel Seek Bar
                 ComicFilmStripSeekBar(
                     positionMs = positionMs,
                     durationMs = durationMs,
@@ -798,7 +814,7 @@ fun PikaComicPlayer(
                     },
                 )
 
-                // Balanced transport controls with solid ink hero play + beaded dashed ring
+                // Precision transport controls with celestial counter-rotating hero play button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -808,23 +824,23 @@ fun PikaComicPlayer(
                         icon = Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
                         onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled },
-                        size = 42.dp,
-                        iconSize = 20.dp,
-                        borderWidth = 2.4.dp,
-                        shadowOffset = 2.5.dp,
+                        size = 40.dp,
+                        iconSize = 18.dp,
+                        borderWidth = 1.5.dp,
+                        shadowOffset = 1.5.dp,
                         active = shuffleModeEnabled,
                     )
                     ComicCircularControl(
                         icon = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
                         onClick = {
-                            fireSfx("BACK!")
+                            fireBanner("◀ PREV")
                             playerConnection.seekToPrevious()
                         },
-                        size = 50.dp,
-                        iconSize = 26.dp,
-                        borderWidth = 2.5.dp,
-                        shadowOffset = 3.dp,
+                        size = 48.dp,
+                        iconSize = 24.dp,
+                        borderWidth = 1.7.dp,
+                        shadowOffset = 2.dp,
                     )
                     ComicHeroPlayButton(
                         isPlaying = isPlaying,
@@ -832,7 +848,7 @@ fun PikaComicPlayer(
                         pauseIcon = Icons.Rounded.Pause,
                         bpm = djState.deckA.bpm.takeIf { it > 40f },
                         onClick = {
-                            fireSfx(if (isPlaying) "STOP!" else "PLAY!")
+                            fireBanner(if (isPlaying) "PAUSE ‖ 一時停止" else "PLAY ▶ 再生")
                             playerConnection.player.togglePlayPause()
                         },
                     )
@@ -840,64 +856,58 @@ fun PikaComicPlayer(
                         icon = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         onClick = {
-                            fireSfx("NEXT!")
+                            fireBanner("NEXT ▶")
                             playerConnection.seekToNext()
                         },
-                        size = 50.dp,
-                        iconSize = 26.dp,
-                        borderWidth = 2.5.dp,
-                        shadowOffset = 3.dp,
+                        size = 48.dp,
+                        iconSize = 24.dp,
+                        borderWidth = 1.7.dp,
+                        shadowOffset = 2.dp,
                     )
                     ComicCircularControl(
                         icon = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         contentDescription = "Repeat",
                         onClick = { playerConnection.player.toggleRepeatMode() },
-                        size = 42.dp,
-                        iconSize = 20.dp,
-                        borderWidth = 2.4.dp,
-                        shadowOffset = 2.5.dp,
+                        size = 40.dp,
+                        iconSize = 18.dp,
+                        borderWidth = 1.5.dp,
+                        shadowOffset = 1.5.dp,
                         active = repeatMode != Player.REPEAT_MODE_OFF,
                     )
                 }
 
-                // Bottom Floating Hand-Inked Dock Card (`Lyrics · Queue · DJ · FX · Sound`)
+                // Sleek Frosted-Paper Japanese Obi Floating Dock
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    // Hard black offset shadow
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .offset(x = 3.5.dp, y = 4.5.dp)
-                            .background(palette.deepInk, RoundedCornerShape(20.dp))
+                            .offset(x = 2.dp, y = 3.dp)
+                            .background(palette.deepInk.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
                     )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(palette.paper)
-                            .comicHalftoneBackground(
-                                dotColor = palette.ink.copy(alpha = 0.08f),
-                                spacingDp = 9.dp,
-                                dotRadiusDp = 1.2.dp,
-                                gradientDensity = true,
-                            )
-                            .border(2.8.dp, palette.deepInk, RoundedCornerShape(20.dp))
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.vintagePaper.copy(alpha = 0.96f))
+                            .border(1.7.dp, palette.deepInk, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ComicDockAction(Icons.Rounded.Lyrics, "Lyrics", onClick = onOpenLyrics)
-                        ComicDockAction(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", onClick = onOpenQueue)
-                        ComicDockAction(Icons.Rounded.Tune, "DJ", onClick = {
+                        AnimeDockAction(Icons.Rounded.Lyrics, "Lyrics", accent = heroTint, onClick = onOpenLyrics)
+                        AnimeDockAction(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", accent = heroTint, onClick = onOpenQueue)
+                        AnimeDockAction(Icons.Rounded.Tune, "DJ", accent = heroTint, onClick = {
                             navController.navigate("dj_console")
                             state.collapseSoft()
                         })
-                        ComicDockAction(
+                        AnimeDockAction(
                             Icons.Rounded.AutoAwesome,
                             if (activeEffect != AudioEffectStyle.NONE) activeEffect.title.take(5) else "FX",
+                            accent = heroTint,
                             active = activeEffect != AudioEffectStyle.NONE,
                             onClick = { showSoundEffects = true },
                         )
-                        ComicDockAction(Icons.Rounded.Equalizer, "Sound", onClick = {
+                        AnimeDockAction(Icons.Rounded.Equalizer, "Sound", accent = heroTint, onClick = {
                             navController.navigate("settings/equalizer")
                             state.collapseSoft()
                         })
@@ -906,49 +916,46 @@ fun PikaComicPlayer(
             }
         }
 
-        // Subtle CMYK print registration crosshairs + editorial sparkles + mini barcode overlay
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .comicEditorialPrintOverlays(
-                    inkColor = palette.deepInk.copy(alpha = 0.22f),
-                    accentColor = palette.red.copy(alpha = 0.55f),
-                )
-        )
-
-        // Vertical margin editorial micro-stamp on right edge
+        // Crisp vertical Japanese Obi margin stamp
         Text(
-            text = "SIDE A • 33⅓ RPM • PIKADJ",
+            text = "SIDE A  •  ピカDJ  •  PREMIUM",
             fontFamily = PikaComicTokens.BodyFont,
-            fontWeight = FontWeight.Black,
-            fontSize = 7.5.sp,
-            letterSpacing = 1.4.sp,
-            color = palette.inkGrey.copy(alpha = 0.65f),
+            fontWeight = FontWeight.Bold,
+            fontSize = 7.sp,
+            letterSpacing = 1.6.sp,
+            color = palette.inkGrey.copy(alpha = 0.58f),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .offset(x = 46.dp, y = 78.dp)
+                .offset(x = 48.dp, y = 92.dp)
                 .rotate(90f),
         )
 
-        // Interactive comic onomatopoeia pop callout on tap
-        val popLabel = sfxText
-        if (popLabel != null && sfxPop.value > 0.02f) {
-            ComicStarburstBadge(
-                text = popLabel,
-                fillColor = palette.paper,
-                borderColor = palette.deepInk,
-                textColor = palette.red,
+        // Sleek katana-style banner toast on interaction
+        val banner = toastText
+        if (banner != null && toastAnim.value > 0.02f) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(y = (-24).dp)
+                    .offset(y = (-44).dp)
                     .graphicsLayer {
-                        val s = (0.55f + 0.62f * sfxPop.value).coerceAtMost(1.22f)
-                        scaleX = s
-                        scaleY = s
-                        alpha = sfxPop.value.coerceIn(0f, 1f)
-                        rotationZ = -10f
-                    },
-            )
+                        scaleX = 0.85f + 0.15f * toastAnim.value
+                        scaleY = 0.85f + 0.15f * toastAnim.value
+                        alpha = toastAnim.value.coerceIn(0f, 1f)
+                    }
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(palette.deepInk.copy(alpha = 0.92f))
+                    .border(1.2.dp, heroTint, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = banner,
+                    fontFamily = PikaComicTokens.BodyFont,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.4.sp,
+                    color = palette.paper,
+                )
+            }
         }
     }
 
@@ -958,9 +965,39 @@ fun PikaComicPlayer(
 }
 
 @Composable
-private fun ComicDockAction(
+private fun AnimeGlassControl(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val config = LocalComicConfig.current
+    val palette = LocalPikaComicPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
+        label = "glassPop",
+    )
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(palette.deepInk.copy(alpha = 0.56f))
+            .border(1.dp, palette.paper.copy(alpha = 0.42f), CircleShape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription, tint = palette.paper, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun AnimeDockAction(
     icon: ImageVector,
     label: String,
+    accent: Color,
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -969,94 +1006,113 @@ private fun ComicDockAction(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.80f else 1f,
-        animationSpec = spring(dampingRatio = 0.40f, stiffness = 580f),
-        label = "dockPop",
+        targetValue = if (pressed && config.animationMode != ComicAnimationMode.OFF) 0.82f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 560f),
+        label = "animeDockPop",
     )
     Column(
         modifier = Modifier
             .scale(scale)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) palette.red.copy(alpha = 0.14f) else Color.Transparent)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) palette.red else palette.deepInk,
-            modifier = Modifier.size(21.dp),
+            tint = if (active) accent else palette.deepInk,
+            modifier = Modifier.size(19.dp),
         )
         Text(
             text = label,
-            fontFamily = config.secondaryFont.toFontFamily(),
-            fontWeight = FontWeight.Bold,
-            fontStyle = FontStyle.Italic,
-            fontSize = 11.5.sp,
-            color = if (active) palette.red else palette.deepInk,
+            fontFamily = PikaComicTokens.BodyFont,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+            fontSize = 10.sp,
+            letterSpacing = 0.2.sp,
+            color = if (active) accent else palette.deepInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (active) {
+            Box(modifier = Modifier.size(3.5.dp).clip(CircleShape).background(accent))
+        }
     }
 }
 
-/** GPU-cached angled Ben-Day halftone dot screen over the hero artwork panel. */
-private fun Modifier.comicHalftoneScreen(
-    dotColor: Color,
-    shadowDotColor: Color,
-    spacingDp: androidx.compose.ui.unit.Dp,
-): Modifier = drawWithCache {
-    val step = spacingDp.toPx().roundToInt().coerceAtLeast(6)
-    val tile = step * 2
-    val bmp = Bitmap.createBitmap(tile, tile, Bitmap.Config.ARGB_8888)
-    val c = AndroidCanvas(bmp)
-    val p1 = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = dotColor.toArgb() }
-    val p2 = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = shadowDotColor.toArgb() }
-    val r = step * 0.28f
-    c.drawCircle(step * 0.5f, step * 0.5f, r, p1)
-    c.drawCircle(step * 1.5f, step * 1.5f, r, p1)
-    c.drawCircle(step * 1.5f, step * 0.5f, r * 0.72f, p2)
-    c.drawCircle(step * 0.5f, step * 1.5f, r * 0.72f, p2)
-    val brush = ShaderBrush(ImageShader(bmp.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
-    onDrawBehind {
-        drawRect(brush = brush)
-    }
-}
-
-/** Stylized dark ink vertical spikes rising cleanly from the diagonal comic cut. */
-private fun Modifier.comicSpikeSilhouette(
-    inkColor: Color,
-    leftCutFrac: Float,
-    rightCutFrac: Float,
-): Modifier = drawWithCache {
+/** Crisp diagonal Shinkai-style prism light beams sweeping across the artwork panel. */
+private fun Modifier.animeLightBeams(accentColor: Color): Modifier = drawWithCache {
     val w = size.width
     val h = size.height
-    val path = Path()
-    val rng = Random(9401)
-    val count = 32
-    for (i in 0 until count) {
-        val xFrac = i.toFloat() / count
-        val x = xFrac * w + rng.nextFloat() * (w / count * 0.45f)
-        val baseY = h * (leftCutFrac + (rightCutFrac - leftCutFrac) * xFrac)
-        val spikeW = (3.5f + rng.nextFloat() * 6.5f) * density
-        val spikeH = (22f + rng.nextFloat() * 88f) * density
-        path.moveTo(x - spikeW * 0.5f, baseY + 6f)
-        path.lineTo(x + (rng.nextFloat() - 0.5f) * 3f, baseY - spikeH)
-        path.lineTo(x + spikeW * 0.5f, baseY + 6f)
-        path.close()
+    val beam1 = Path().apply {
+        moveTo(w * 0.58f, 0f)
+        lineTo(w * 0.82f, 0f)
+        lineTo(w * 0.40f, h)
+        lineTo(w * 0.22f, h)
+        close()
+    }
+    val beam2 = Path().apply {
+        moveTo(w * 0.88f, 0f)
+        lineTo(w * 0.98f, 0f)
+        lineTo(w * 0.68f, h)
+        lineTo(w * 0.60f, h)
+        close()
     }
     onDrawBehind {
-        drawPath(path = path, color = inkColor)
+        drawPath(beam1, color = accentColor)
+        drawPath(beam2, color = Color.White.copy(alpha = 0.08f))
     }
 }
 
-/** Diagonal torn-ivory ribbon + double thick hand-inked borders + gradient halftone fade band. */
-private fun Modifier.comicDiagonalCutBand(
+/** Soft floating starlight/bokeh diamond particles drifting smoothly upward over the hero art. */
+@Composable
+private fun AnimeStarlightParticles(
+    phase: Float,
+    tint: Color,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val seeds = remember {
+        val rng = Random(2026)
+        List(10) {
+            Triple(
+                rng.nextFloat(),
+                rng.nextFloat(),
+                2.5f + rng.nextFloat() * 4.5f,
+            )
+        }
+    }
+    Canvas(modifier = modifier) {
+        seeds.forEachIndexed { idx, (xF, yF, rDp) ->
+            val yProg = (yF - phase + 2f) % 1f
+            val x = xF * size.width
+            val y = yProg * size.height * 0.88f
+            val alpha = (kotlin.math.sin(yProg * Math.PI).toFloat()).coerceIn(0f, 1f) * 0.68f
+            val r = rDp.dp.toPx()
+            val c = if (idx % 3 == 0) accent.copy(alpha = alpha) else tint.copy(alpha = alpha)
+            val p = Path().apply {
+                moveTo(x, y - r)
+                lineTo(x + r * 0.35f, y - r * 0.35f)
+                lineTo(x + r, y)
+                lineTo(x + r * 0.35f, y + r * 0.35f)
+                lineTo(x, y + r)
+                lineTo(x - r * 0.35f, y + r * 0.35f)
+                lineTo(x - r, y)
+                lineTo(x - r * 0.35f, y - r * 0.35f)
+                close()
+            }
+            drawPath(p, color = c)
+        }
+    }
+}
+
+/** Razor-thin double-hairline angled sash with silky micro-halftone edge fade. */
+private fun Modifier.animeDiagonalSash(
     paperColor: Color,
     inkColor: Color,
-    dotColor: Color,
+    accentColor: Color,
     leftCutFrac: Float,
     rightCutFrac: Float,
 ): Modifier = drawWithCache {
@@ -1064,199 +1120,100 @@ private fun Modifier.comicDiagonalCutBand(
     val h = size.height
     val yL = h * leftCutFrac
     val yR = h * rightCutFrac
-    val ribbonH = 12.dp.toPx()
-    val fadeH = 74.dp.toPx()
-
-    // Cached diagonal gradient halftone bitmap placed directly below the ribbon
-    val step = 10.dp.toPx().roundToInt().coerceAtLeast(10)
-    val bmpH = (fadeH + 4.dp.toPx()).roundToInt().coerceAtLeast(24)
+    val fadeH = 44.dp.toPx()
+    val step = 8.dp.toPx().roundToInt().coerceAtLeast(8)
+    val bmpH = fadeH.roundToInt().coerceAtLeast(16)
     val bmpW = (w * 1.15f).roundToInt().coerceAtLeast(16)
     val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
     val c = AndroidCanvas(bmp)
-    val dp = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = dotColor.toArgb() }
+    val dp = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply { color = inkColor.copy(alpha = 0.14f).toArgb() }
     var row = 0
     var y = step * 0.5f
     while (y < bmpH) {
-        val progress = (y / bmpH).coerceIn(0f, 1f)
-        val radius = step * 0.42f * (1f - progress * 0.92f)
-        if (radius >= 0.8f) {
+        val t = (y / bmpH).coerceIn(0f, 1f)
+        val r = step * 0.28f * (1f - t * 0.9f)
+        if (r >= 0.7f) {
             var x = if (row % 2 == 0) step * 0.5f else step.toFloat()
             while (x < bmpW) {
-                c.drawCircle(x, y, radius, dp)
+                c.drawCircle(x, y, r, dp)
                 x += step
             }
         }
-        y += step * 0.86f
+        y += step * 0.9f
         row++
     }
     val imgBmp = bmp.asImageBitmap()
-
-    val topLine = Path().apply {
-        moveTo(-4f, yL)
-        lineTo(w + 4f, yR)
-    }
-    val botLine = Path().apply {
-        moveTo(-4f, yL + ribbonH)
-        lineTo(w + 4f, yR + ribbonH)
-    }
-    val ribbon = Path().apply {
-        moveTo(-4f, yL)
-        lineTo(w + 4f, yR)
-        lineTo(w + 4f, yR + ribbonH)
-        lineTo(-4f, yL + ribbonH)
-        close()
-    }
     val belowFill = Path().apply {
-        moveTo(-4f, yL + ribbonH)
-        lineTo(w + 4f, yR + ribbonH)
+        moveTo(-4f, yL)
+        lineTo(w + 4f, yR)
         lineTo(w + 4f, h + 120f)
         lineTo(-4f, h + 120f)
         close()
     }
-    val strokeW = 3.8.dp.toPx()
+    val mainLine = Path().apply { moveTo(-4f, yL); lineTo(w + 4f, yR) }
+    val subLine = Path().apply { moveTo(-4f, yL + 6.dp.toPx()); lineTo(w + 4f, yR + 6.dp.toPx()) }
+    val accentLine = Path().apply { moveTo(-4f, yL - 4.dp.toPx()); lineTo(w * 0.55f, yL - 4.dp.toPx() + (yR - yL) * 0.55f) }
+    val angleDeg = Math.toDegrees(atan2((yR - yL).toDouble(), w.toDouble())).toFloat()
 
     onDrawBehind {
-        // Fill area below diagonal cut cleanly with warm ivory paper
         drawPath(belowFill, color = paperColor)
-        // Draw tilted gradient halftone fade directly beneath the lower ink border
-        val angleDeg = Math.toDegrees(kotlin.math.atan2((yR - yL).toDouble(), w.toDouble())).toFloat()
         drawContext.canvas.save()
-        drawContext.canvas.translate(0f, yL + ribbonH)
+        drawContext.canvas.translate(0f, yL + 6.dp.toPx())
         drawContext.canvas.rotate(angleDeg)
         drawImage(imgBmp, topLeft = Offset(-20f, 0f))
         drawContext.canvas.restore()
-        // Crisp torn-ivory ribbon + double thick black ink borders
-        drawPath(ribbon, color = paperColor)
-        drawPath(topLine, color = inkColor, style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(botLine, color = inkColor, style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(accentLine, color = accentColor, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(mainLine, color = inkColor, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(subLine, color = inkColor.copy(alpha = 0.45f), style = Stroke(width = 0.9.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))))
     }
 }
 
-/** Jagged comic starburst SFX badge (`DROP!`, `LIVE!`, `BASS!`, `POW!`). */
-@Composable
-private fun ComicStarburstBadge(
-    text: String,
-    fillColor: Color,
-    borderColor: Color,
-    textColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier.size(width = 76.dp, height = 58.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val points = 16
-            val path = Path()
-            for (i in 0 until points) {
-                val angle = Math.toRadians(i * (360.0 / points))
-                val rx = if (i % 2 == 0) size.width * 0.49f else size.width * 0.34f
-                val ry = if (i % 2 == 0) size.height * 0.49f else size.height * 0.33f
-                val px = cx + (rx * kotlin.math.cos(angle)).toFloat()
-                val py = cy + (ry * kotlin.math.sin(angle)).toFloat()
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-            }
-            path.close()
-            drawContext.canvas.save()
-            drawContext.canvas.translate(2.5.dp.toPx(), 3.dp.toPx())
-            drawPath(path, color = borderColor)
-            drawContext.canvas.restore()
-            drawPath(path, color = fillColor)
-            drawPath(path, color = borderColor, style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round))
-        }
-        Text(
-            text = text,
-            fontFamily = PikaComicTokens.BodyFont,
-            fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic,
-            fontSize = 11.sp,
-            letterSpacing = 0.4.sp,
-            color = textColor,
-        )
-    }
-}
-
-/** GPU-cached thin manga radial corner action speed-lines fanning into the hero artwork. */
-private fun Modifier.comicRadialSpeedLines(
-    lineColor: Color,
-    accentColor: Color,
-): Modifier = drawWithCache {
-    val w = size.width
-    val h = size.height
-    val whitePath = Path()
-    val inkPath = Path()
-    val rng = Random(7741)
-    for (i in 0 until 22) {
-        val angle = Math.toRadians(i * 4.2 + 4.0)
-        val len = (32f + rng.nextFloat() * 68f) * density
-        val p = if (i % 2 == 0) whitePath else inkPath
-        // Top-right corner fan
-        p.moveTo(w, 0f)
-        p.lineTo(w - (kotlin.math.cos(angle) * len).toFloat(), (kotlin.math.sin(angle) * len).toFloat())
-        // Bottom-left corner fan
-        val blLen = (24f + rng.nextFloat() * 54f) * density
-        p.moveTo(0f, h * 0.90f)
-        p.lineTo((kotlin.math.cos(angle) * blLen).toFloat(), h * 0.90f - (kotlin.math.sin(angle) * blLen).toFloat())
-    }
-    val sw = 1.4.dp.toPx()
-    onDrawBehind {
-        drawPath(whitePath, color = lineColor, style = Stroke(width = sw, cap = StrokeCap.Round))
-        drawPath(inkPath, color = accentColor, style = Stroke(width = sw, cap = StrokeCap.Round))
-    }
-}
-
-/** Subtle editorial print registration targets, 4-point sparkle stars & tiny barcode overlay. */
-private fun Modifier.comicEditorialPrintOverlays(
+/** GPU-cached Manga comic panel overlays: 45° edge screentone, action speed-lines & crop brackets. */
+private fun Modifier.mangaPanelOverlays(
     inkColor: Color,
+    lightColor: Color,
     accentColor: Color,
+    pulse: Float,
 ): Modifier = drawWithCache {
     val w = size.width
     val h = size.height
-    val starPath = Path()
-    fun addStar(cx: Float, cy: Float, r: Float) {
-        val ir = r * 0.28f
-        starPath.moveTo(cx, cy - r)
-        starPath.lineTo(cx + ir, cy - ir)
-        starPath.lineTo(cx + r, cy)
-        starPath.lineTo(cx + ir, cy + ir)
-        starPath.lineTo(cx, cy + r)
-        starPath.lineTo(cx - ir, cy + ir)
-        starPath.lineTo(cx - r, cy)
-        starPath.lineTo(cx - ir, cy - ir)
-        starPath.close()
+    val speedPath = Path()
+    val tonePath = Path()
+    val rng = Random(8802)
+
+    // Radial manga focus lines confined to outer corners so artwork center stays crystal clear
+    for (i in 0 until 18) {
+        val a = Math.toRadians(i * 5.0 + 4.0)
+        val lenTR = (26f + rng.nextFloat() * 52f) * density
+        speedPath.moveTo(w, 0f)
+        speedPath.lineTo(w - (kotlin.math.cos(a) * lenTR).toFloat(), (kotlin.math.sin(a) * lenTR).toFloat())
+        val lenTL = (22f + rng.nextFloat() * 46f) * density
+        speedPath.moveTo(0f, 0f)
+        speedPath.lineTo((kotlin.math.cos(a) * lenTL).toFloat(), (kotlin.math.sin(a) * lenTL).toFloat())
     }
-    addStar(w - 30.dp.toPx(), h * 0.56f, 8.dp.toPx())
-    addStar(w - 48.dp.toPx(), h * 0.59f, 4.5.dp.toPx())
-    addStar(20.dp.toPx(), h * 0.67f, 5.5.dp.toPx())
 
-    val sw = 1.1.dp.toPx()
-    val rTarget = 7.dp.toPx()
-    val t1 = Offset(14.dp.toPx(), h * 0.975f)
-    val t2 = Offset(w - 14.dp.toPx(), h * 0.515f)
-    val bars = intArrayOf(2, 1, 3, 2, 1, 2, 3, 1, 2, 1, 3, 1)
+    // Subtle 45° manga screentone corner wedge (bottom-left)
+    val step = 9.dp.toPx()
+    var k = 0f
+    while (k < w * 0.34f) {
+        tonePath.moveTo(k, h * 0.95f)
+        tonePath.lineTo(k + 26.dp.toPx(), h * 0.95f - 26.dp.toPx())
+        k += step
+    }
 
+    // Hand-inked manga corner framing brackets
+    val bLen = 18.dp.toPx()
+    val inset = 12.dp.toPx()
+    val brackets = Path().apply {
+        moveTo(inset, inset + bLen); lineTo(inset, inset); lineTo(inset + bLen, inset)
+        moveTo(w - inset - bLen, inset); lineTo(w - inset, inset); lineTo(w - inset, inset + bLen)
+        moveTo(inset, h * 0.89f - bLen); lineTo(inset, h * 0.89f); lineTo(inset + bLen, h * 0.89f)
+    }
+
+    val sw = 1.2.dp.toPx()
     onDrawBehind {
-        // Sparkle stars around title area
-        drawPath(starPath, color = accentColor)
-
-        // CMYK registration crosshairs
-        listOf(t1, t2).forEach { c ->
-            drawCircle(color = inkColor, radius = rTarget, center = c, style = Stroke(width = sw))
-            drawLine(color = inkColor, start = Offset(c.x - rTarget - 4.dp.toPx(), c.y), end = Offset(c.x + rTarget + 4.dp.toPx(), c.y), strokeWidth = sw)
-            drawLine(color = inkColor, start = Offset(c.x, c.y - rTarget - 4.dp.toPx()), end = Offset(c.x, c.y + rTarget + 4.dp.toPx()), strokeWidth = sw)
-        }
-
-        // Tiny editorial barcode tucked cleanly in bottom-right margin
-        var bx = w - 66.dp.toPx()
-        val by = h - 18.dp.toPx()
-        bars.forEachIndexed { idx, bw ->
-            val px = bw * 1.4.dp.toPx()
-            if (idx % 2 == 0) {
-                drawRect(color = inkColor, topLeft = Offset(bx, by), size = Size(px, 10.dp.toPx()))
-            }
-            bx += px + 2.dp.toPx()
-        }
+        drawPath(speedPath, color = lightColor.copy(alpha = 0.16f + 0.12f * pulse), style = Stroke(width = sw, cap = StrokeCap.Round))
+        drawPath(tonePath, color = inkColor, style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(brackets, color = accentColor, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Square))
     }
 }
