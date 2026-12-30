@@ -128,6 +128,7 @@ fun PikaComicLyricsScreen(
     var autoScroll by remember { mutableStateOf(true) }
     var showMenu by remember { mutableStateOf(false) }
     var showTranslation by remember { mutableStateOf(translatedLines.isNotEmpty()) }
+    var bubbleMode by remember { mutableStateOf(false) }
     var fontScale by remember { mutableFloatStateOf(1f) }
     val listState = rememberLazyListState()
 
@@ -270,6 +271,30 @@ fun PikaComicLyricsScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text(if (bubbleMode) "Magazine Sheet Mode" else "Comic Panel Bubble Mode", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                leadingIcon = { Icon(Icons.Rounded.Sync, null, tint = palette.blue) },
+                                onClick = { bubbleMode = !bubbleMode; showMenu = false },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Share Lyric Panel PNG", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.red) },
+                                onClick = {
+                                    showMenu = false
+                                    val start = activeIndex.coerceAtLeast(0)
+                                    val slice = parsedLines.drop(start).take(4).map { it.text }
+                                    scope.launch {
+                                        shareComicLyricPanel(
+                                            context = context,
+                                            title = mediaMetadata.title,
+                                            artist = artistLine,
+                                            lines = if (slice.isNotEmpty()) slice else parsedLines.take(4).map { it.text },
+                                            artworkUrl = mediaMetadata.thumbnailUrl,
+                                            palette = palette,
+                                        )
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Share Lyrics", fontWeight = FontWeight.Bold, color = palette.ink) },
                                 leadingIcon = { Icon(Icons.Rounded.Share, null, tint = palette.red) },
                                 onClick = {
@@ -386,17 +411,24 @@ fun PikaComicLyricsScreen(
                                         transformOrigin = TransformOrigin(0f, 0.5f)
                                         alpha = lineAlpha
                                     }
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(RoundedCornerShape(if (bubbleMode) 12.dp else 4.dp))
+                                    .then(
+                                        if (bubbleMode) {
+                                            Modifier
+                                                .background(if (isSynced && index == activeIndex) palette.red else palette.vintagePaper)
+                                                .border(if (isSynced && index == activeIndex) 2.dp else 1.2.dp, palette.deepInk, RoundedCornerShape(12.dp))
+                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        } else Modifier.padding(vertical = 3.dp)
+                                    )
                                     .clickable(enabled = entry.time >= 0L) {
                                         playerConnection.player.seekTo(entry.time)
                                         positionMs = entry.time
                                         activeIndex = index
                                         autoScroll = true
-                                    }
-                                    .padding(vertical = 3.dp),
+                                    },
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                if (isSynced && index == activeIndex) {
+                                if (!bubbleMode && isSynced && index == activeIndex) {
                                     Box(
                                         modifier = Modifier
                                             .padding(top = 6.dp, end = 10.dp)
@@ -412,7 +444,7 @@ fun PikaComicLyricsScreen(
                                         fontWeight = if (isActiveLine) FontWeight.Black else FontWeight.SemiBold,
                                         fontSize = ((if (isActiveLine) 21f else 17f) * fontScale).sp,
                                         lineHeight = ((if (isActiveLine) 29f else 24f) * fontScale).sp,
-                                        color = textColor,
+                                        color = if (bubbleMode && isSynced && index == activeIndex) palette.paper else textColor,
                                     )
                                     if (showTranslation && index < translatedLines.size) {
                                         Text(

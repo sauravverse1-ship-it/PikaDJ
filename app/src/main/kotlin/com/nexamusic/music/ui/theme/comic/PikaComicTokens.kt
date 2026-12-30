@@ -11,7 +11,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import android.util.Base64
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -198,6 +200,55 @@ enum class ComicPreset(
         bgStyle = ComicBgStyle.IVORY_PAPER,
         isDark = true,
     ),
+    CYBER_SUMI(
+        displayName = "Cyber Sumi (Dark)",
+        subtitle = "Charcoal ink stock, cyan & crimson spot plates",
+        tag = "CYBER",
+        paper = Color(0xFF0E1117),
+        vintagePaper = Color(0xFF161B24),
+        cream = Color(0xFF1E2531),
+        ink = Color(0xFFEDF2F8),
+        deepInk = Color(0xFFF7FAFF),
+        accent = Color(0xFF00D1FF),
+        secondary = Color(0xFFFF2E55),
+        darkAccent = Color(0xFF008FAD),
+        paperGrey = Color(0xFF293242),
+        inkGrey = Color(0xFF9BA6B8),
+        bgStyle = ComicBgStyle.IVORY_PAPER,
+        isDark = true,
+    ),
+    SAKURA_ZINE(
+        displayName = "Blossom Zine",
+        subtitle = "Soft blush rag paper, burgundy & plum ink",
+        tag = "ZINE",
+        paper = Color(0xFFFFF6F6),
+        vintagePaper = Color(0xFFF8EAEA),
+        cream = Color(0xFFF0DEDE),
+        ink = Color(0xFF221318),
+        deepInk = Color(0xFF12080B),
+        accent = Color(0xFFB5204B),
+        secondary = Color(0xFF5D3A64),
+        darkAccent = Color(0xFF7D1433),
+        paperGrey = Color(0xFFDECCCC),
+        inkGrey = Color(0xFF7A5E66),
+        bgStyle = ComicBgStyle.WARM_CREAM,
+    ),
+    GOLDEN_VINYL(
+        displayName = "Golden Vinyl",
+        subtitle = "Warm cream sleeve, antique gold & obsidian",
+        tag = "GOLD",
+        paper = Color(0xFFFDF8EB),
+        vintagePaper = Color(0xFFF4EBD4),
+        cream = Color(0xFFEBE0C3),
+        ink = Color(0xFF19150E),
+        deepInk = Color(0xFF0A0805),
+        accent = Color(0xFFC48B1C),
+        secondary = Color(0xFF2E2A24),
+        darkAccent = Color(0xFF8C6111),
+        paperGrey = Color(0xFFD5C9AA),
+        inkGrey = Color(0xFF6B624F),
+        bgStyle = ComicBgStyle.WARM_CREAM,
+    ),
 }
 
 enum class ComicBgStyle(val label: String, val paperColor: Color, val vintageColor: Color, val creamColor: Color) {
@@ -245,8 +296,37 @@ enum class ComicAnimationMode(val label: String) {
     FULL("Full"),
 }
 
+enum class ComicSeekbarStyle(val label: String) {
+    CINEMA_REEL("Cinema Reel"),
+    MANGA_WAVEFORM("Ink Waveform"),
+}
+
 /**
- * All 14 live, persisted customization controls for Comic Universe 2.0.
+ * Ensures artwork-adaptive accent colours always stay legible against both
+ * light paper stock and dark sumi stock (prevents muddy/washed-out accents).
+ */
+fun clampAccentContrast(raw: Color, isDark: Boolean): Color {
+    val lum = raw.luminance()
+    val r = raw.red
+    val g = raw.green
+    val b = raw.blue
+    return when {
+        isDark && lum < 0.16f -> Color(
+            red = (r * 0.55f + 0.45f).coerceIn(0f, 1f),
+            green = (g * 0.55f + 0.45f).coerceIn(0f, 1f),
+            blue = (b * 0.55f + 0.45f).coerceIn(0f, 1f),
+        )
+        !isDark && lum > 0.58f -> Color(
+            red = (r * 0.58f).coerceIn(0f, 1f),
+            green = (g * 0.58f).coerceIn(0f, 1f),
+            blue = (b * 0.58f).coerceIn(0f, 1f),
+        )
+        else -> raw
+    }
+}
+
+/**
+ * All live, persisted customization controls for Comic Universe 3.0.
  * Stored as a single compact JSON string in DataStore (`PikaComicConfigKey`).
  */
 @Immutable
@@ -267,6 +347,9 @@ data class ComicUniverseConfig(
     val topographicVisible: Boolean = false,
     val decorationsVisible: Boolean = false,
     val artworkAdaptiveAccent: Boolean = true,
+    val seekbarStyle: ComicSeekbarStyle = ComicSeekbarStyle.MANGA_WAVEFORM,
+    val showLyricRibbon: Boolean = true,
+    val cmykFlashEnabled: Boolean = true,
 ) {
     fun isDarkPreset(): Boolean = preset.isDark
 
@@ -314,11 +397,28 @@ data class ComicUniverseConfig(
             put("topo", topographicVisible)
             put("deco", decorationsVisible)
             put("adapt", artworkAdaptiveAccent)
+            put("seek", seekbarStyle.name)
+            put("ribbon", showLyricRibbon)
+            put("cmyk", cmykFlashEnabled)
         }.toString()
+    }.getOrDefault("")
+
+    fun exportCode(): String = runCatching {
+        "PIKA3:" + Base64.encodeToString(encode().toByteArray(Charsets.UTF_8), Base64.NO_WRAP or Base64.URL_SAFE)
     }.getOrDefault("")
 
     companion object {
         val Default = ComicUniverseConfig()
+
+        fun importCode(code: String): ComicUniverseConfig? {
+            val cleaned = code.trim().removePrefix("PIKA3:")
+            if (cleaned.isBlank()) return null
+            return runCatching {
+                val json = String(Base64.decode(cleaned, Base64.NO_WRAP or Base64.URL_SAFE), Charsets.UTF_8)
+                JSONObject(json) // Validate JSON before decoding
+                decode(json)
+            }.getOrNull()
+        }
 
         fun decode(raw: String): ComicUniverseConfig {
             if (raw.isBlank()) return Default
@@ -327,21 +427,24 @@ data class ComicUniverseConfig(
                 val preset = runCatching { ComicPreset.valueOf(o.optString("preset")) }.getOrDefault(ComicPreset.CLASSIC_RED)
                 ComicUniverseConfig(
                     preset = preset,
-                    textureIntensity = o.optDouble("texture", 0.55).toFloat().coerceIn(0f, 1f),
-                    halftoneDensity = o.optDouble("halftone", 0.50).toFloat().coerceIn(0f, 1f),
-                    paperGrainIntensity = o.optDouble("grain", 0.45).toFloat().coerceIn(0f, 1f),
-                    inkThicknessDp = o.optDouble("ink", 2.0).toFloat().coerceIn(1f, 4f),
-                    borderIrregularity = o.optDouble("irreg", 0.35).toFloat().coerceIn(0f, 1f),
-                    artworkTreatment = o.optDouble("art", 0.50).toFloat().coerceIn(0f, 1f),
+                    textureIntensity = o.optDouble("texture", 0.25).toFloat().coerceIn(0f, 1f),
+                    halftoneDensity = o.optDouble("halftone", 0.22).toFloat().coerceIn(0f, 1f),
+                    paperGrainIntensity = o.optDouble("grain", 0.22).toFloat().coerceIn(0f, 1f),
+                    inkThicknessDp = o.optDouble("ink", 1.6).toFloat().coerceIn(1f, 4f),
+                    borderIrregularity = o.optDouble("irreg", 0.15).toFloat().coerceIn(0f, 1f),
+                    artworkTreatment = o.optDouble("art", 0.15).toFloat().coerceIn(0f, 1f),
                     bgStyle = runCatching { ComicBgStyle.valueOf(o.optString("bg")) }.getOrDefault(preset.bgStyle),
                     customAccentArgb = o.optInt("accent", 0),
                     displayFont = runCatching { ComicDisplayFont.valueOf(o.optString("dispFont")) }.getOrDefault(ComicDisplayFont.BBH_BARTLE),
                     secondaryFont = runCatching { ComicSecondaryFont.valueOf(o.optString("secFont")) }.getOrDefault(ComicSecondaryFont.SCRIPT_CURSIVE),
                     animationMode = runCatching { ComicAnimationMode.valueOf(o.optString("anim")) }.getOrDefault(ComicAnimationMode.SUBTLE),
-                    shadowIntensity = o.optDouble("shadow", 0.55).toFloat().coerceIn(0f, 1f),
+                    shadowIntensity = o.optDouble("shadow", 0.20).toFloat().coerceIn(0f, 1f),
                     topographicVisible = o.optBoolean("topo", false),
                     decorationsVisible = o.optBoolean("deco", false),
                     artworkAdaptiveAccent = o.optBoolean("adapt", true),
+                    seekbarStyle = runCatching { ComicSeekbarStyle.valueOf(o.optString("seek")) }.getOrDefault(ComicSeekbarStyle.MANGA_WAVEFORM),
+                    showLyricRibbon = o.optBoolean("ribbon", true),
+                    cmykFlashEnabled = o.optBoolean("cmyk", true),
                 )
             }.getOrDefault(Default)
         }

@@ -136,17 +136,16 @@ jobs:
           - 🎨 **20 New 3D App Icons** — Full adaptive launcher icon switcher inside Appearance Settings (PikaDJ default icon preserved)
           - 🔥 **ThermalGuard & 120 FPS Lyrics** — New ThermalGuard toggle, zero-allocation draw-phase rendering, collapsible volume slider spacing, and theme-tinted transport controls
 
-          ### 🆕 PikaDJ — Comic Universe 2.0 (Manga / Japanese Editorial Redesign)
-          - 📰 **Complete Single-Source-of-Truth Design System** (\`ComicUniverseConfig\`, \`LocalComicConfig\`, \`LocalPikaComicPalette\`) powering every supported surface
-          - 🎨 **7 Curated Editorial Presets** — **Classic Red Comic**, **Midnight Blue Manga**, **Vintage Newspaper**, **Monochrome Ink**, **Ivory Editorial**, **Crimson Pop-Art**, and **Midnight Ink (Dark)** inverted night-reading stock with matching system bar contrast
-          - 🎛️ **Dedicated Comic Universe Studio** (\`Settings → Appearance → Themes → STUDIO\`) with **15 live, persisted customization controls** (including **Artwork-Adaptive Accent**, texture, halftone, paper grain, ink thickness, border irregularity, artwork duotone treatment, background stock, accent colour, display & secondary fonts, animation mode, shadow intensity, topographic contours & stamps) + **5-tab interactive live preview**
-          - 🖼️ **Full-Bleed Comic Player + Live Canvas Video** — Matches native \`Player_v2\` HERO proportions with uninterrupted edge-to-edge album art, live \`CanvasVideoSurface\`, true duotone print filter, Palette artwork-adaptive accents, Film-Strip Seek Bar, BPM beat-synced play ring pulse & haptic ink-stamp feedback
-          - 📤 **Shareable Issue Cover Generator** — One-tap \`1080×1350\` manga magazine issue cover PNG with artwork, editorial badges, barcode & registration ticks (\`FileProvider\` share intent)
-          - 📚 **Manga Queue Screen & Printed Bookmark Mini-Player** — Numbered editorial queue (\`01..N\`) with animated 3-bar equalizer, tap-to-seek, remove & shuffle; slim hairline-ruled bookmark mini-player with live red dot
-          - 🖨️ **GPU-Cached Print Texture Engine** (\`PikaComicTextures.kt\`) — paper grain/stippling, diagonal 45° manga screentones, cached halftone dot tiles, subtle topographic contour isolines, registration crop ticks & double-hairline editorial rules (100% \`drawWithCache\`, zero lag)
-          - 📖 **Full Manga Magazine Lyrics Screen** (\`PikaComicLyricsScreen\`) — warm ivory paper sheet, subtle topographic background, prominent active lyric with left accent bar & smooth scale/fade, tap-to-seek, manual scroll + floating \`SYNC\` resume pill, translation display, copy/share, and live font-size controls
-          - 🧩 **Universal Controls, Ink Menus & Adaptive Icon** — Custom illustrated \`ComicSwitch\` ink-stamp toggle and \`ComicSlider\` routed app-wide via \`IosCompatSurfaces\`; comic ink \`OverlayMenu\`, \`BottomSheetPage\`, \`IosSettingsGroup\`, rounded pill \`FloatingNavBar\`, screentone shimmer/empty states, dynamic \`UpdateAvailablePopupDialog\`, and **Comic 2.0** adaptive launcher icon (\`.LauncherComic\`)
-          - ⚡ All controls respect reduced-motion / \`Animation Mode\` (\`Off\` / \`Subtle\` / \`Full\`)
+          ### 🆕 PikaDJ — Comic Universe 3.0 (Graphic Novel / Anime-Manga Premium)
+          - 🎨 **10 Curated Editorial Presets** — Added **Cyber Sumi (Dark)**, **Blossom Zine**, and **Golden Vinyl** alongside Classic Red Comic, Midnight Blue Manga, Vintage Newspaper, Monochrome Ink, Ivory Editorial, Crimson Pop-Art & Midnight Ink (Dark)
+          - 🌊 **Dual-Mode Seek Bar** — Switch between **Manga Ink Waveform** (per-track vertical ink bars + crisp playhead needle) and **Cinema Reel**, with a floating timestamp scrub bubble
+          - 💿 **Vinyl Sleeve Swipe-to-Skip & Double-Tap Like** — Drag the diagonal hero artwork left/right to skip with damped LP-sleeve spring physics, or double-tap to Like with an elastic bloom & optional **CMYK chromatic micro-flash**
+          - 🎛️ **Inline Quick-Mix DJ Drawer** — Tap \`DJ\` in the lower command dock to crossfade Decks A/B, BPM Sync, Beat Jump \`-4/+4\`, toggle Vocal Cut, Jump to Hook, or Spinback without leaving the player
+          - 📝 **One-Line Live Synced Lyric Ribbon** — Displays the current synced lyric line subtly above the lower command dock (toggleable in Studio)
+          - 💬 **Manga Speech-Bubble Lyrics & Shareable Lyric Strip PNG** — Toggle between Magazine Sheet and Comic Panel Bubble modes in Lyrics, and export a \`1080×1350\` multi-panel **Lyric Strip PNG**
+          - 📤 **Export / Import Theme Codes (\`PIKA3:...\`)** — Share or restore your complete custom Studio setup via clipboard
+          - 🛡️ **WCAG Adaptive Accent Clamping & 100% English UI** — Automatically keeps artwork-adaptive accents sharp on both light paper & dark sumi stock; \`0\` Japanese/CJK text anywhere
+          - ⚡ **\`ComicMotion.kt\` Unified Motion Language** — GPU-cached \`drawWithCache\` textures, variable-weight \`comicInkedBorder()\`, \`UP NEXT MIX\` queue divider, and buttery 120 FPS transforms
 
           ### 🎛️ Player & Defaults
           - 🖼️ **Full Bleed Player Mode (\`PlayerLook.HERO\`)** enabled by default for an edge-to-edge album artwork experience

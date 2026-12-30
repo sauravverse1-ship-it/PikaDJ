@@ -1,5 +1,10 @@
 package com.nexamusic.music.ui.theme.comic
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,6 +77,7 @@ fun PikaComicStudioScreen(navController: NavController) {
     val (rawConfig, onRawConfigChange) = rememberPreference(PikaComicConfigKey, "")
     var draft by remember(rawConfig) { mutableStateOf(ComicUniverseConfig.decode(rawConfig)) }
     var previewTab by remember { mutableStateOf(StudioPreviewTab.PLAYER) }
+    val context = LocalContext.current
 
     val draftPalette = remember(draft) { draft.resolvePalette() }
     val draftAccent = draft.effectiveAccent()
@@ -113,7 +119,7 @@ fun PikaComicStudioScreen(navController: NavController) {
                         iconSize = 20.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        ComicLabel(text = "COMIC UNIVERSE 2.0", backgroundColor = draftAccent, rotationDegrees = -1f)
+                        ComicLabel(text = "COMIC UNIVERSE 3.0", backgroundColor = draftAccent, rotationDegrees = -1f)
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "CUSTOMIZATION STUDIO",
@@ -329,10 +335,61 @@ fun PikaComicStudioScreen(navController: NavController) {
                             }
                         }
                         Spacer(Modifier.height(4.dp))
+                        Text("Seekbar Style", fontFamily = PikaComicTokens.BodyFont, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = draftPalette.ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ComicSeekbarStyle.entries.forEach { s ->
+                                StudioChip(s.label, selected = draft.seekbarStyle == s) { draft = draft.copy(seekbarStyle = s) }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        StudioToggleRow("Live Synced Lyric Ribbon", draft.showLyricRibbon) { draft = draft.copy(showLyricRibbon = it) }
+                        StudioToggleRow("CMYK Flash on Skip / Like", draft.cmykFlashEnabled) { draft = draft.copy(cmykFlashEnabled = it) }
+                        Spacer(Modifier.height(4.dp))
                         Text("Animation Intensity", fontFamily = PikaComicTokens.BodyFont, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = draftPalette.ink)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             ComicAnimationMode.entries.forEach { m ->
                                 StudioChip(m.label, selected = draft.animationMode == m) { draft = draft.copy(animationMode = m) }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(draftPalette.cream)
+                                    .border(1.5.dp, draftPalette.deepInk, RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("PikaDJ Theme Code", draft.exportCode()))
+                                        Toast.makeText(context, "Theme code copied!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("EXPORT CODE", fontFamily = PikaComicTokens.BodyFont, fontWeight = FontWeight.Black, fontSize = 10.sp, color = draftPalette.ink)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(draftPalette.cream)
+                                    .border(1.5.dp, draftPalette.deepInk, RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        val clip = cm.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+                                        val imported = ComicUniverseConfig.importCode(clip)
+                                        if (imported != null) {
+                                            draft = imported
+                                            Toast.makeText(context, "Theme imported!", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            Toast.makeText(context, "No valid PIKA3 code in clipboard", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("IMPORT CODE", fontFamily = PikaComicTokens.BodyFont, fontWeight = FontWeight.Black, fontSize = 10.sp, color = draftPalette.ink)
                             }
                         }
                     }
@@ -405,7 +462,7 @@ private fun StudioPreviewContent(tab: StudioPreviewTab, config: ComicUniverseCon
                 }
                 ComicDisplayText("TOKYO NOCTURNE", fontSize = 19f)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ComicLabel("STARRING", rotationDegrees = -1f)
+                    ComicLabel("ARTIST", backgroundColor = accent, rotationDegrees = -1f)
                     ComicScriptText("Midnight Brass", fontSize = 16f)
                 }
                 ComicFilmStripSeekBar(positionMs = 82_000L, durationMs = 215_000L, onSeek = {})

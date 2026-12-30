@@ -168,3 +168,102 @@ suspend fun shareComicIssueCover(
     }
     context.startActivity(Intent.createChooser(intent, "Share Issue Cover"))
 }
+
+/**
+ * Generates a crisp `1080×1350` multi-panel **Comic Lyric Strip PNG** with
+ * up to 4 bold comic caption panels, header masthead, artwork thumbnail & barcode.
+ */
+suspend fun shareComicLyricPanel(
+    context: Context,
+    title: String,
+    artist: String,
+    lines: List<String>,
+    artworkUrl: String?,
+    palette: PikaComicPalette,
+) {
+    val cleanLines = lines.map { it.trim() }.filter { it.isNotBlank() }.take(4)
+    if (cleanLines.isEmpty()) return
+    val outFile = withContext(Dispatchers.IO) {
+        val w = 1080
+        val h = 1350
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.paper.toArgb() }
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.deepInk.toArgb() }
+        val acc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.red.toArgb() }
+        val paperTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.paper.toArgb() }
+        val stroke = Paint(ink).apply { style = Paint.Style.STROKE; strokeWidth = 6f }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bg)
+
+        // Subtle halftone grid
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.ink.copy(alpha = 0.055f).toArgb() }
+        var yy = 28f
+        while (yy < h) {
+            var xx = if (((yy / 32f).toInt() and 1) == 0) 20f else 36f
+            while (xx < w) { c.drawCircle(xx, yy, 2.2f, dot); xx += 32f }
+            yy += 32f
+        }
+
+        // Masthead
+        val head = Paint(ink).apply { textSize = 36f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); letterSpacing = 0.08f }
+        c.drawText("PIKADJ • LYRIC STRIP", 64f, 98f, head)
+        c.drawRect(64f, 122f, w - 64f, 128f, ink)
+
+        // Mini artwork & song info
+        val artRect = RectF(64f, 158f, 204f, 298f)
+        val artBmp = runCatching {
+            if (!artworkUrl.isNullOrBlank()) {
+                ImageLoader(context).execute(
+                    ImageRequest.Builder(context).data(artworkUrl).allowHardware(false).size(280).build()
+                ).image?.toBitmap()
+            } else null
+        }.getOrNull()
+        if (artBmp != null) c.drawBitmap(artBmp, null, Rect(artRect.left.toInt(), artRect.top.toInt(), artRect.right.toInt(), artRect.bottom.toInt()), null)
+        else c.drawRect(artRect, acc)
+        c.drawRect(artRect, stroke)
+
+        val tPaint = Paint(ink).apply { textSize = 40f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+        val aPaint = Paint(acc).apply { textSize = 28f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC) }
+        c.drawText(title.uppercase().take(24), 234f, 214f, tPaint)
+        c.drawText(artist.take(32), 234f, 262f, aPaint)
+
+        // Stacked comic speech caption panels
+        val panelTopStart = 352f
+        val panelGap = 32f
+        val availableH = 820f
+        val panelH = (availableH - panelGap * (cleanLines.size - 1)) / cleanLines.size
+        cleanLines.forEachIndexed { i, text ->
+            val top = panelTopStart + i * (panelH + panelGap)
+            val rect = RectF(64f, top, w - 64f, top + panelH)
+            // Hard offset ink shadow
+            c.drawRoundRect(RectF(rect.left + 10f, rect.top + 10f, rect.right + 10f, rect.bottom + 10f), 16f, 16f, ink)
+            c.drawRoundRect(rect, 16f, 16f, if (i == 0) acc else bg)
+            c.drawRoundRect(rect, 16f, 16f, stroke)
+            val lp = if (i == 0) Paint(paperTxt) else Paint(ink)
+            lp.textSize = if (cleanLines.size <= 3) 44f else 38f
+            lp.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            val trimmed = if (text.length > 34) text.take(33) + "…" else text
+            c.drawText(trimmed, rect.left + 38f, rect.centerY() + 14f, lp)
+        }
+
+        // Footer
+        c.drawRect(64f, 1218f, w - 64f, 1222f, ink)
+        val meta = Paint(ink).apply { textSize = 22f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); letterSpacing = 0.08f }
+        c.drawText("COMIC UNIVERSE 3.0 • PIKADJ PRESS", 64f, 1278f, meta)
+
+        val dir = File(context.cacheDir, "comic_cards").apply { mkdirs() }
+        val file = File(dir, "pikadj_lyric_strip.png")
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+        bmp.recycle()
+        file
+    }
+
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", outFile)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TEXT, "$title — $artist (Lyric Strip via PikaDJ)")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share Lyric Panel"))
+}

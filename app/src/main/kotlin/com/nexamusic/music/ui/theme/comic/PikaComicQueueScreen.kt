@@ -242,7 +242,19 @@ fun PikaComicQueueScreen(
                                 )
                             }
                         }
-                        if (!isActive) {
+                        if (isActive) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(modifier = Modifier.weight(1f).height(1.dp).background(palette.ink.copy(alpha = 0.28f)))
+                                ComicLabel(text = "UP NEXT MIX", backgroundColor = palette.deepInk, rotationDegrees = -0.8f)
+                                Box(modifier = Modifier.weight(1f).height(1.dp).background(palette.ink.copy(alpha = 0.28f)))
+                            }
+                        } else {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

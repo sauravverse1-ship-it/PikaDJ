@@ -582,8 +582,10 @@ fun ComicCircularControl(
 }
 
 /**
- * Signature **Anime Cinema-Reel Seek Bar** — sleek dark ink frame with crisp tick marks,
- * glowing accent-to-ivory progress fill & luminous pearl thumb with halo.
+ * Dual-mode **Comic Universe 3.0 Seek Bar**:
+ * - [ComicSeekbarStyle.CINEMA_REEL]: sleek dark cinema frame with scrolling ticks & luminous thumb
+ * - [ComicSeekbarStyle.MANGA_WAVEFORM]: stylized vertical ink bars reacting to track seed & playback
+ * Shows a crisp floating timestamp bubble while dragging.
  */
 @Composable
 fun ComicFilmStripSeekBar(
@@ -592,9 +594,12 @@ fun ComicFilmStripSeekBar(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     isPlaying: Boolean = true,
+    trackSeed: Int = 7,
+    accentColor: Color? = null,
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
+    val activeAccent = accentColor ?: palette.red
     val safeDuration = durationMs.coerceAtLeast(1L)
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -602,6 +607,14 @@ fun ComicFilmStripSeekBar(
     val liveFraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     val displayFraction = if (dragging) dragFraction else liveFraction
     val displayPositionMs = if (dragging) (dragFraction * safeDuration).toLong() else positionMs
+
+    val waveBars = remember(trackSeed) {
+        val rng = kotlin.random.Random(trackSeed)
+        FloatArray(36) { idx ->
+            val env = kotlin.math.sin((idx / 35.0) * Math.PI).toFloat().coerceAtLeast(0.22f)
+            (0.26f + rng.nextFloat() * 0.74f) * (0.55f + 0.45f * env)
+        }
+    }
 
     val holeScroll: Float = if (isPlaying && config.animationMode != ComicAnimationMode.OFF) {
         val tr = rememberInfiniteTransition(label = "filmScroll")
@@ -619,125 +632,190 @@ fun ComicFilmStripSeekBar(
         ).value
     } else 0f
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = formatComicTime(displayPositionMs),
-            fontFamily = PikaComicTokens.BodyFont,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 11.5.sp,
-            letterSpacing = 0.4.sp,
-            color = palette.deepInk,
-            modifier = Modifier.width(36.dp),
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(34.dp)
-                .pointerInput(safeDuration) {
-                    detectTapGestures { offset ->
-                        val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onSeek((f * safeDuration).toLong())
-                    }
-                }
-                .pointerInput(safeDuration) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset ->
-                            dragging = true
-                            dragFraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        },
-                        onDragEnd = {
-                            onSeek((dragFraction * safeDuration).toLong())
-                            dragging = false
-                        },
-                        onDragCancel = { dragging = false },
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            dragFraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        },
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (dragging) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(palette.deepInk, RoundedCornerShape(4.dp))
+                        .border(1.2.dp, activeAccent, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = formatComicTime(displayPositionMs),
+                        fontFamily = PikaComicTokens.BodyFont,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                        color = palette.paper,
                     )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stripHeight = 20.dp.toPx()
-                val stripTop = (size.height - stripHeight) / 2f
-                val corner = 10.dp.toPx()
-
-                // Sleek cinema-frame capsule
-                drawRoundRect(
-                    color = palette.deepInk,
-                    topLeft = Offset(0f, stripTop),
-                    size = Size(size.width, stripHeight),
-                    cornerRadius = CornerRadius(corner, corner),
-                )
-
-                // Subtle scrolling film-frame micro ticks (razor refined, never bulky)
-                val tickGap = 12.dp.toPx()
-                val shift = holeScroll.dp.toPx()
-                var x = 10.dp.toPx() - shift
-                while (x < size.width - 10.dp.toPx()) {
-                    if (x >= 8.dp.toPx()) {
-                        drawLine(
-                            color = palette.paper.copy(alpha = 0.28f),
-                            start = Offset(x, stripTop + 2.5.dp.toPx()),
-                            end = Offset(x, stripTop + 5.dp.toPx()),
-                            strokeWidth = 1.2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = palette.paper.copy(alpha = 0.28f),
-                            start = Offset(x, stripTop + stripHeight - 5.dp.toPx()),
-                            end = Offset(x, stripTop + stripHeight - 2.5.dp.toPx()),
-                            strokeWidth = 1.2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                    x += tickGap
                 }
-
-                val trackLeft = 10.dp.toPx()
-                val trackRight = size.width - 10.dp.toPx()
-                val trackW = (trackRight - trackLeft).coerceAtLeast(1f)
-                val trackY = size.height / 2f
-                val trackH = 3.8.dp.toPx()
-
-                drawLine(
-                    color = palette.paper.copy(alpha = 0.22f),
-                    start = Offset(trackLeft, trackY),
-                    end = Offset(trackRight, trackY),
-                    strokeWidth = trackH,
-                    cap = StrokeCap.Round,
-                )
-
-                val thumbX = trackLeft + trackW * displayFraction
-                drawLine(
-                    color = palette.red,
-                    start = Offset(trackLeft, trackY),
-                    end = Offset(thumbX, trackY),
-                    strokeWidth = trackH,
-                    cap = StrokeCap.Round,
-                )
-
-                // Luminous pearl thumb with crisp ink halo & glowing crimson core
-                drawCircle(color = palette.red.copy(alpha = 0.30f), radius = 11.dp.toPx(), center = Offset(thumbX, trackY))
-                drawCircle(color = palette.paper, radius = 7.4.dp.toPx(), center = Offset(thumbX, trackY))
-                drawCircle(color = palette.deepInk, radius = 7.4.dp.toPx(), center = Offset(thumbX, trackY), style = Stroke(width = 1.6.dp.toPx()))
-                drawCircle(color = palette.red, radius = 2.6.dp.toPx(), center = Offset(thumbX, trackY))
             }
         }
-        Text(
-            text = formatComicTime(safeDuration),
-            fontFamily = PikaComicTokens.BodyFont,
-            fontWeight = FontWeight.Bold,
-            fontSize = 11.5.sp,
-            letterSpacing = 0.4.sp,
-            color = palette.inkGrey,
-            modifier = Modifier.width(36.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = formatComicTime(displayPositionMs),
+                fontFamily = PikaComicTokens.BodyFont,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 11.5.sp,
+                letterSpacing = 0.4.sp,
+                color = palette.deepInk,
+                modifier = Modifier.width(36.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .pointerInput(safeDuration) {
+                        detectTapGestures { offset ->
+                            val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            onSeek((f * safeDuration).toLong())
+                        }
+                    }
+                    .pointerInput(safeDuration) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                dragging = true
+                                dragFraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            },
+                            onDragEnd = {
+                                onSeek((dragFraction * safeDuration).toLong())
+                                dragging = false
+                            },
+                            onDragCancel = { dragging = false },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                dragFraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val trackLeft = 8.dp.toPx()
+                    val trackRight = size.width - 8.dp.toPx()
+                    val trackW = (trackRight - trackLeft).coerceAtLeast(1f)
+                    val trackY = size.height / 2f
+                    val thumbX = trackLeft + trackW * displayFraction
+
+                    if (config.seekbarStyle == ComicSeekbarStyle.MANGA_WAVEFORM) {
+                        val barCount = waveBars.size
+                        val slot = trackW / barCount
+                        val barW = (slot * 0.56f).coerceAtLeast(2.dp.toPx())
+                        val maxBarH = 22.dp.toPx()
+                        val breathe = if (isPlaying && config.animationMode != ComicAnimationMode.OFF) {
+                            0.90f + 0.14f * kotlin.math.sin((holeScroll / 12f) * 2f * Math.PI).toFloat()
+                        } else 1f
+                        for (i in 0 until barCount) {
+                            val cx = trackLeft + (i + 0.5f) * slot
+                            val played = cx <= thumbX
+                            val frac = waveBars[i] * (if (played && isPlaying) breathe else 1f)
+                            val bh = (maxBarH * frac).coerceIn(4.dp.toPx(), maxBarH)
+                            val barColor = if (played) activeAccent else palette.ink.copy(alpha = 0.24f)
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(cx - barW / 2f, trackY - bh / 2f),
+                                size = Size(barW, bh),
+                                cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+                            )
+                            // Thin crisp ink cap outline on played bars for graphic-novel punch
+                            if (played && i % 4 == 0) {
+                                drawRoundRect(
+                                    color = palette.deepInk.copy(alpha = 0.55f),
+                                    topLeft = Offset(cx - barW / 2f, trackY - bh / 2f),
+                                    size = Size(barW, bh),
+                                    cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+                                    style = Stroke(width = 0.9.dp.toPx()),
+                                )
+                            }
+                        }
+                        // Crisp vertical ink playhead needle + top/bottom caps
+                        drawLine(
+                            color = palette.deepInk,
+                            start = Offset(thumbX, trackY - 14.dp.toPx()),
+                            end = Offset(thumbX, trackY + 14.dp.toPx()),
+                            strokeWidth = 2.4.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                        drawCircle(color = palette.paper, radius = 5.5.dp.toPx(), center = Offset(thumbX, trackY))
+                        drawCircle(color = palette.deepInk, radius = 5.5.dp.toPx(), center = Offset(thumbX, trackY), style = Stroke(width = 1.6.dp.toPx()))
+                        drawCircle(color = activeAccent, radius = 2.2.dp.toPx(), center = Offset(thumbX, trackY))
+                    } else {
+                        val stripHeight = 20.dp.toPx()
+                        val stripTop = (size.height - stripHeight) / 2f
+                        val corner = 10.dp.toPx()
+
+                        drawRoundRect(
+                            color = palette.deepInk,
+                            topLeft = Offset(0f, stripTop),
+                            size = Size(size.width, stripHeight),
+                            cornerRadius = CornerRadius(corner, corner),
+                        )
+
+                        val tickGap = 12.dp.toPx()
+                        val shift = holeScroll.dp.toPx()
+                        var x = 10.dp.toPx() - shift
+                        while (x < size.width - 10.dp.toPx()) {
+                            if (x >= 8.dp.toPx()) {
+                                drawLine(
+                                    color = palette.paper.copy(alpha = 0.28f),
+                                    start = Offset(x, stripTop + 2.5.dp.toPx()),
+                                    end = Offset(x, stripTop + 5.dp.toPx()),
+                                    strokeWidth = 1.2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                                drawLine(
+                                    color = palette.paper.copy(alpha = 0.28f),
+                                    start = Offset(x, stripTop + stripHeight - 5.dp.toPx()),
+                                    end = Offset(x, stripTop + stripHeight - 2.5.dp.toPx()),
+                                    strokeWidth = 1.2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                            x += tickGap
+                        }
+
+                        val trackH = 3.8.dp.toPx()
+                        drawLine(
+                            color = palette.paper.copy(alpha = 0.22f),
+                            start = Offset(trackLeft, trackY),
+                            end = Offset(trackRight, trackY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = activeAccent,
+                            start = Offset(trackLeft, trackY),
+                            end = Offset(thumbX, trackY),
+                            strokeWidth = trackH,
+                            cap = StrokeCap.Round,
+                        )
+                        drawCircle(color = activeAccent.copy(alpha = 0.30f), radius = 11.dp.toPx(), center = Offset(thumbX, trackY))
+                        drawCircle(color = palette.paper, radius = 7.4.dp.toPx(), center = Offset(thumbX, trackY))
+                        drawCircle(color = palette.deepInk, radius = 7.4.dp.toPx(), center = Offset(thumbX, trackY), style = Stroke(width = 1.6.dp.toPx()))
+                        drawCircle(color = activeAccent, radius = 2.6.dp.toPx(), center = Offset(thumbX, trackY))
+                    }
+                }
+            }
+            Text(
+                text = formatComicTime(safeDuration),
+                fontFamily = PikaComicTokens.BodyFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                letterSpacing = 0.4.sp,
+                color = palette.inkGrey,
+                modifier = Modifier.width(36.dp),
+            )
+        }
     }
 }
 

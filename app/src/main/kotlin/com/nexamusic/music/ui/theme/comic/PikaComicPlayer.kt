@@ -16,8 +16,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.input.pointer.pointerInput
+import com.nexamusic.music.db.entities.LyricsEntity
+import com.nexamusic.music.lyrics.LyricsUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,6 +164,7 @@ fun PikaComicPlayer(
     isPlaying: Boolean,
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
+    lyricsEntity: LyricsEntity? = null,
     canvasController: com.nexamusic.music.ui.player.CanvasVideoController? = null,
     hasCanvasVideo: Boolean = false,
     modifier: Modifier = Modifier,
@@ -177,7 +183,17 @@ fun PikaComicPlayer(
     var durationMs by remember { mutableLongStateOf(playerConnection.player.duration.takeIf { it > 0 } ?: (mediaMetadata.duration * 1000L)) }
     var showMenu by remember { mutableStateOf(false) }
     var showSoundEffects by remember { mutableStateOf(false) }
+    var showQuickMix by remember { mutableStateOf(false) }
     var adaptiveAccent by remember(mediaMetadata.id) { mutableStateOf<Color?>(null) }
+
+    val syncedLines = remember(lyricsEntity) {
+        val raw = lyricsEntity?.lyrics?.trim().orEmpty()
+        if (raw.contains('[') && raw.contains(':')) LyricsUtils.parseLyrics(raw) else emptyList()
+    }
+    val liveLyricLine = remember(syncedLines, positionMs) {
+        if (syncedLines.isEmpty()) null
+        else syncedLines.lastOrNull { positionMs + 140L >= it.time }?.text?.takeIf { it.isNotBlank() }
+    }
 
     // Sample vibrant anime-poster dominant accent from the cover art when enabled
     LaunchedEffect(mediaMetadata.id, mediaMetadata.thumbnailUrl, config.artworkAdaptiveAccent) {
@@ -212,7 +228,10 @@ fun PikaComicPlayer(
     }
 
     val isSecondaryPlate = remember(mediaMetadata.id) { (mediaMetadata.id.hashCode() and 1) != 0 }
-    val heroTint = adaptiveAccent ?: if (isSecondaryPlate) palette.blue else palette.red
+    val heroTint = remember(adaptiveAccent, isSecondaryPlate, palette, config.preset.isDark) {
+        val raw = adaptiveAccent ?: if (isSecondaryPlate) palette.blue else palette.red
+        clampAccentContrast(raw, config.preset.isDark)
+    }
     val duotoneFilter = remember(config.artworkTreatment) { createComicDuotoneFilter(config.artworkTreatment * 0.65f) }
     val artistLine = remember(mediaMetadata.artists) {
         mediaMetadata.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
@@ -228,18 +247,25 @@ fun PikaComicPlayer(
     val titleEnter = remember { Animatable(0f) }
     val artSettle = remember { Animatable(1f) }
     val katanaSweep = remember { Animatable(0f) }
+    val cmykFlash = remember { Animatable(0f) }
+    val sleeveDragX = remember { Animatable(0f) }
     LaunchedEffect(mediaMetadata.id) {
         if (animActive) {
             titleEnter.snapTo(22f)
-            launch { titleEnter.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 360f)) }
+            launch { titleEnter.animateTo(0f, ComicMotion.SleeveSpring) }
             katanaSweep.snapTo(0f)
             launch { katanaSweep.animateTo(1f, tween(durationMillis = 680, easing = LinearEasing)) }
+            if (config.cmykFlashEnabled) {
+                cmykFlash.snapTo(0.85f)
+                launch { cmykFlash.animateTo(0f, tween(220)) }
+            }
             artSettle.snapTo(1.07f)
-            artSettle.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 220f))
+            artSettle.animateTo(1f, ComicMotion.SleeveSpring)
         } else {
             titleEnter.snapTo(0f)
             artSettle.snapTo(1f)
             katanaSweep.snapTo(0f)
+            cmykFlash.snapTo(0f)
         }
     }
 
@@ -313,7 +339,10 @@ fun PikaComicPlayer(
 
     val liveTag = when {
         activeEffect != AudioEffectStyle.NONE -> activeEffect.title.uppercase().take(10)
-        djState.deckA.bpm > 40f -> "${djState.deckA.bpm.roundToInt()} BPM"
+        djState.deckA.bpm > 40f -> buildString {
+            append("${djState.deckA.bpm.roundToInt()} BPM")
+            djState.deckA.camelotKey?.let { append(" • $it") }
+        }
         hasCanvasVideo -> "CANVAS"
         else -> "HI-FI"
     }
@@ -342,7 +371,52 @@ fun PikaComicPlayer(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(panelShape)
-                        .background(palette.deepInk),
+                        .background(palette.deepInk)
+                        .comicCmykFlash(cmykFlash.value, redColor = heroTint)
+                        .pointerInput(mediaMetadata.id) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (!isLiked) fireBanner("SAVED ◆ FAVORITES")
+                                    playerConnection.toggleLike()
+                                    if (animActive && config.cmykFlashEnabled) {
+                                        scope.launch {
+                                            cmykFlash.snapTo(0.7f)
+                                            cmykFlash.animateTo(0f, tween(200))
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        .pointerInput(mediaMetadata.id) {
+                            var totalDrag = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { totalDrag = 0f },
+                                onDragCancel = {
+                                    scope.launch { sleeveDragX.animateTo(0f, ComicMotion.SleeveSpring) }
+                                },
+                                onDragEnd = {
+                                    val threshold = 110.dp.toPx()
+                                    when {
+                                        totalDrag <= -threshold -> {
+                                            fireBanner("NEXT ▶")
+                                            playerConnection.seekToNext()
+                                        }
+                                        totalDrag >= threshold -> {
+                                            fireBanner("◀ PREV")
+                                            playerConnection.seekToPrevious()
+                                        }
+                                    }
+                                    scope.launch { sleeveDragX.animateTo(0f, ComicMotion.SleeveSpring) }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    totalDrag += dragAmount
+                                    scope.launch {
+                                        sleeveDragX.snapTo(totalDrag.coerceIn(-180f, 180f) * 0.42f)
+                                    }
+                                },
+                            )
+                        },
                 ) {
                     AsyncImage(
                         model = mediaMetadata.thumbnailUrl,
@@ -354,6 +428,8 @@ fun PikaComicPlayer(
                             .graphicsLayer {
                                 scaleX = artZoom
                                 scaleY = artZoom
+                                translationX = sleeveDragX.value
+                                rotationZ = sleeveDragX.value * 0.025f
                             },
                     )
 
@@ -803,11 +879,13 @@ fun PikaComicPlayer(
                     }
                 }
 
-                // Sleek Anime Cinema-Reel Seek Bar
+                // Dual-mode Seek Bar (Manga Ink Waveform or Cinema Reel) with floating scrub bubble
                 ComicFilmStripSeekBar(
                     positionMs = positionMs,
                     durationMs = durationMs,
                     isPlaying = isPlaying,
+                    trackSeed = mediaMetadata.id.hashCode(),
+                    accentColor = heroTint,
                     onSeek = { target ->
                         playerConnection.player.seekTo(target)
                         positionMs = target
@@ -876,6 +954,42 @@ fun PikaComicPlayer(
                     )
                 }
 
+                // Optional one-line live synced lyric caption ribbon right above the command dock
+                if (config.showLyricRibbon && liveLyricLine != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.vintagePaper.copy(alpha = 0.92f))
+                            .border(1.2.dp, palette.deepInk.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenLyrics)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(modifier = Modifier.width(3.dp).height(13.dp).background(heroTint, RoundedCornerShape(1.5.dp)))
+                        Text(
+                            text = liveLyricLine,
+                            fontFamily = config.secondaryFont.toFontFamily(),
+                            fontWeight = FontWeight.Bold,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 12.5.sp,
+                            color = palette.deepInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "LYRICS ›",
+                            fontFamily = PikaComicTokens.BodyFont,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 8.sp,
+                            letterSpacing = 0.7.sp,
+                            color = heroTint,
+                        )
+                    }
+                }
+
                 // Upgraded Anime Comic Manga Collector's Command Deck (Lyrics · Queue · DJ · FX · Sound)
                 Box(modifier = Modifier.fillMaxWidth()) {
                     // Sleek hard ink offset shadow
@@ -937,11 +1051,9 @@ fun PikaComicPlayer(
                                 label = "DJ",
                                 subLabel = "MIX",
                                 accent = heroTint,
+                                active = showQuickMix,
                                 modifier = Modifier.weight(1f),
-                                onClick = {
-                                    navController.navigate("dj_console")
-                                    state.collapseSoft()
-                                },
+                                onClick = { showQuickMix = true },
                             )
                             AnimeDockDivider()
                             AnimeDockAction(
@@ -1016,6 +1128,18 @@ fun PikaComicPlayer(
 
     if (showSoundEffects) {
         SoundEffectsDialog(onDismiss = { showSoundEffects = false })
+    }
+    if (showQuickMix) {
+        PikaComicQuickMixSheet(
+            djController = playerConnection.djRemixController,
+            accentColor = heroTint,
+            onDismiss = { showQuickMix = false },
+            onOpenFullConsole = {
+                showQuickMix = false
+                navController.navigate("dj_console")
+                state.collapseSoft()
+            },
+        )
     }
 }
 
