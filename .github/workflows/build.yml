@@ -136,16 +136,15 @@ jobs:
           - 🎨 **20 New 3D App Icons** — Full adaptive launcher icon switcher inside Appearance Settings (PikaDJ default icon preserved)
           - 🔥 **ThermalGuard & 120 FPS Lyrics** — New ThermalGuard toggle, zero-allocation draw-phase rendering, collapsible volume slider spacing, and theme-tinted transport controls
 
-          ### 🆕 PikaDJ — Comic Universe 3.0 (Graphic Novel / Anime-Manga Premium)
-          - 🎨 **10 Curated Editorial Presets** — Added **Cyber Sumi (Dark)**, **Blossom Zine**, and **Golden Vinyl** alongside Classic Red Comic, Midnight Blue Manga, Vintage Newspaper, Monochrome Ink, Ivory Editorial, Crimson Pop-Art & Midnight Ink (Dark)
-          - 🌊 **Dual-Mode Seek Bar** — Switch between **Manga Ink Waveform** (per-track vertical ink bars + crisp playhead needle) and **Cinema Reel**, with a floating timestamp scrub bubble
-          - 💿 **Vinyl Sleeve Swipe-to-Skip & Double-Tap Like** — Drag the diagonal hero artwork left/right to skip with damped LP-sleeve spring physics, or double-tap to Like with an elastic bloom & optional **CMYK chromatic micro-flash**
-          - 🎛️ **Inline Quick-Mix DJ Drawer** — Tap \`DJ\` in the lower command dock to crossfade Decks A/B, BPM Sync, Beat Jump \`-4/+4\`, toggle Vocal Cut, Jump to Hook, or Spinback without leaving the player
-          - 📝 **One-Line Live Synced Lyric Ribbon** — Displays the current synced lyric line subtly above the lower command dock (toggleable in Studio)
-          - 💬 **Manga Speech-Bubble Lyrics & Shareable Lyric Strip PNG** — Toggle between Magazine Sheet and Comic Panel Bubble modes in Lyrics, and export a \`1080×1350\` multi-panel **Lyric Strip PNG**
-          - 📤 **Export / Import Theme Codes (\`PIKA3:...\`)** — Share or restore your complete custom Studio setup via clipboard
-          - 🛡️ **WCAG Adaptive Accent Clamping & 100% English UI** — Automatically keeps artwork-adaptive accents sharp on both light paper & dark sumi stock; \`0\` Japanese/CJK text anywhere
-          - ⚡ **\`ComicMotion.kt\` Unified Motion Language** — GPU-cached \`drawWithCache\` textures, variable-weight \`comicInkedBorder()\`, \`UP NEXT MIX\` queue divider, and buttery 120 FPS transforms
+          ### 🆕 PikaDJ — Comic Universe 4.0 (Full Graphic-Novel Design & Features)
+          - 🎨 **10 Collector Presets + Auto Day/Night Switching** — **Classic Red**, **Midnight Blue Manga**, **Vintage Newspaper**, **Monochrome Ink**, **Ivory Editorial**, **Crimson Pop-Art**, **Midnight Ink (Dark)**, **Cyber Sumi (Dark)**, **Blossom Zine**, and **Golden Vinyl**, plus optional automatic Day/Night preset pairing
+          - 💿 **Long-Press Vinyl Turntable Overlay** — Hold the diagonal hero artwork to spin a live comic vinyl deck with \`-4 BEAT\`, \`SPINBACK\`, and \`+4 BEAT\` controls right inside the player
+          - 📊 **Live Comic Spectrum Visualizer & Dual-Mode Seek Bar** — 12-bar ink visualizer along the diagonal seam (when Canvas video is off) + switchable **Manga Ink Waveform** / **Cinema Reel** seek bar with floating scrub bubble
+          - 🎛️ **Inline Quick-Mix DJ Drawer & Harmonic Queue Intelligence** — Tap \`DJ\` in the lower dock to crossfade, BPM Sync, Beat Jump, Vocal Cut, Hook Jump & Spinback; tap **\`AUTO-MIX\`** inside Queue to reorder harmonically
+          - 🎤 **Karaoke Ink-Wipe Lyrics, Bubble Mode & Shareable PNG Studio** — Smooth left-to-right progress bar under active synced lines, Comic Panel Bubble Mode, **\`1080×1350\` Lyric Strip PNG**, and **\`1080×1920\` 9:16 Story Card PNG** export
+          - 🔊 **Custom Comic Volume HUD & \`4×2\` Home-Screen Widget** — Matching ink-bordered vertical volume capsule overlay inside the app + **\`PikaDJ Comic 4.0\`** home-screen widget
+          - 📤 **Per-Surface Texture Scales & \`PIKA4:\` Theme Codes** — Dial Player/Library/Lyrics textures independently and share/import setups via clipboard (backward-compatible with \`PIKA3:\`)
+          - 🛡️ **WCAG Adaptive Accent Clamping & 100% English UI** — Sharp contrast on both light paper & dark sumi stock; \`0\` Japanese/CJK text anywhere
 
           ### 🎛️ Player & Defaults
           - 🖼️ **Full Bleed Player Mode (\`PlayerLook.HERO\`)** enabled by default for an edge-to-edge album artwork experience

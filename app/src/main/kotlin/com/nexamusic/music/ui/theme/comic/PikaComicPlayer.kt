@@ -184,6 +184,7 @@ fun PikaComicPlayer(
     var showMenu by remember { mutableStateOf(false) }
     var showSoundEffects by remember { mutableStateOf(false) }
     var showQuickMix by remember { mutableStateOf(false) }
+    var showVinylDeck by remember { mutableStateOf(false) }
     var adaptiveAccent by remember(mediaMetadata.id) { mutableStateOf<Color?>(null) }
 
     val syncedLines = remember(lyricsEntity) {
@@ -375,6 +376,7 @@ fun PikaComicPlayer(
                         .comicCmykFlash(cmykFlash.value, redColor = heroTint)
                         .pointerInput(mediaMetadata.id) {
                             detectTapGestures(
+                                onLongPress = { showVinylDeck = !showVinylDeck },
                                 onDoubleTap = {
                                     if (!isLiked) fireBanner("SAVED ◆ FAVORITES")
                                     playerConnection.toggleLike()
@@ -486,6 +488,97 @@ fun PikaComicPlayer(
                                 pulse = liveGlow,
                             )
                     )
+
+                    // Live Spectrum Visualizer bars along bottom seam when Canvas video is off
+                    if (config.showSpectrumVisualizer && !hasCanvasVideo && isPlaying) {
+                        ComicSpectrumBars(
+                            phase = driftPhase,
+                            barColor = heroTint,
+                            inkColor = palette.paper.copy(alpha = 0.86f),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .padding(horizontal = 24.dp, vertical = 14.dp),
+                        )
+                    }
+
+                    // Interactive Vinyl Turntable Overlay on long-press of hero artwork
+                    if (showVinylDeck) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(palette.deepInk.copy(alpha = 0.86f))
+                                .clickable { showVinylDeck = false },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(168.dp)
+                                        .graphicsLayer { rotationZ = if (isPlaying) driftPhase * 360f else 0f }
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF141414))
+                                        .border(3.dp, heroTint, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(134.dp)
+                                            .clip(CircleShape)
+                                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        AsyncImage(
+                                            model = mediaMetadata.thumbnailUrl,
+                                            contentDescription = mediaMetadata.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .clip(CircleShape)
+                                                .border(2.dp, palette.paper, CircleShape),
+                                        )
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    ComicLabel(
+                                        text = "-4 BEAT",
+                                        backgroundColor = palette.paper,
+                                        textColor = palette.deepInk,
+                                        modifier = Modifier.clickable {
+                                            playerConnection.djRemixController.beatJump(com.nexamusic.music.playback.dj.DeckId.A, -4f)
+                                        },
+                                    )
+                                    ComicLabel(
+                                        text = "SPINBACK",
+                                        backgroundColor = heroTint,
+                                        modifier = Modifier.clickable {
+                                            playerConnection.djRemixController.triggerBackspin(com.nexamusic.music.playback.dj.DeckId.A)
+                                        },
+                                    )
+                                    ComicLabel(
+                                        text = "+4 BEAT",
+                                        backgroundColor = palette.paper,
+                                        textColor = palette.deepInk,
+                                        modifier = Modifier.clickable {
+                                            playerConnection.djRemixController.beatJump(com.nexamusic.music.playback.dj.DeckId.A, 4f)
+                                        },
+                                    )
+                                }
+                                Text(
+                                    text = "TAP TO EXIT TURNTABLE",
+                                    fontFamily = PikaComicTokens.BodyFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.2.sp,
+                                    color = palette.paper.copy(alpha = 0.72f),
+                                )
+                            }
+                        }
+                    }
 
                     // Diagonal katana-flash shimmer sweep across artwork on track change
                     if (katanaSweep.value in 0.01f..0.99f) {
@@ -686,6 +779,24 @@ fun PikaComicPlayer(
                                                 artist = artistLine,
                                                 artworkUrl = mediaMetadata.thumbnailUrl,
                                                 palette = palette.copy(red = heroTint),
+                                            )
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Share Story Card (9:16)", fontWeight = FontWeight.Bold, color = palette.ink) },
+                                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = heroTint) },
+                                    onClick = {
+                                        showMenu = false
+                                        scope.launch {
+                                            shareComicStoryCard(
+                                                context = context,
+                                                title = mediaMetadata.title,
+                                                artist = artistLine,
+                                                artworkUrl = mediaMetadata.thumbnailUrl,
+                                                palette = palette.copy(red = heroTint),
+                                                metaBadge = if (djState.deckA.bpm > 40f) "${djState.deckA.bpm.roundToInt()} BPM" else activeEffect.title.uppercase(),
+                                                lyricHighlight = liveLyricLine,
                                             )
                                         }
                                     },
@@ -1097,6 +1208,11 @@ fun PikaComicPlayer(
                 .rotate(90f),
         )
 
+        // Custom Comic Universe 4.0 vertical Volume HUD overlay
+        PikaComicVolumeHud(
+            modifier = Modifier.align(Alignment.CenterEnd)
+        )
+
         // Sleek katana-style banner toast on interaction
         val banner = toastText
         if (banner != null && toastAnim.value > 0.02f) {
@@ -1417,5 +1533,39 @@ private fun Modifier.mangaPanelOverlays(
         drawPath(speedPath, color = lightColor.copy(alpha = 0.16f + 0.12f * pulse), style = Stroke(width = sw, cap = StrokeCap.Round))
         drawPath(tonePath, color = inkColor, style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round))
         drawPath(brackets, color = accentColor, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Square))
+    }
+}
+
+/** Lightweight 12-bar Comic Spectrum Visualizer synced smoothly to playback phase. */
+@Composable
+private fun ComicSpectrumBars(
+    phase: Float,
+    barColor: Color,
+    inkColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val count = 12
+        val slot = size.width / count
+        val bw = slot * 0.56f
+        for (i in 0 until count) {
+            val wave = kotlin.math.abs(kotlin.math.sin((phase * Math.PI * 6.0) + i * 0.72)).toFloat()
+            val env = 0.35f + 0.65f * kotlin.math.sin((i.toDouble() / (count - 1)) * Math.PI).toFloat()
+            val h = (size.height * (0.20f + 0.80f * wave * env)).coerceAtLeast(4.dp.toPx())
+            val x = i * slot + (slot - bw) / 2f
+            val top = size.height - h
+            drawRoundRect(
+                color = barColor.copy(alpha = 0.82f),
+                topLeft = Offset(x, top),
+                size = Size(bw, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+            )
+            // Crisp peak cap bar
+            drawRect(
+                color = inkColor,
+                topLeft = Offset(x, (top - 3.dp.toPx()).coerceAtLeast(0f)),
+                size = Size(bw, 2.dp.toPx()),
+            )
+        }
     }
 }

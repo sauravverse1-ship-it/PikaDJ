@@ -303,11 +303,11 @@ internal fun AppRootContent(
         if (pikaComicEnabledRoot) com.nexamusic.music.ui.theme.comic.ComicUniverseConfig.decode(pikaComicConfigRaw)
         else null
     }
-    val pikaComicBgArgb = remember(pikaComicCfg) {
-        pikaComicCfg?.resolvePalette()?.paper?.toArgb()
+    val pikaComicBgArgb = remember(pikaComicCfg, useDarkTheme) {
+        pikaComicCfg?.resolvePalette(useDarkTheme)?.paper?.toArgb()
     }
-    val effectiveAppDark = if (pikaComicCfg != null) pikaComicCfg.isDarkPreset() else (resolvedDecorationSpec?.isDark ?: useDarkTheme)
-    val artworkChromeDark = if (pikaComicCfg != null) pikaComicCfg.isDarkPreset() else (effectiveAppDark || LocalAmbientDarkChrome.current.value)
+    val effectiveAppDark = if (pikaComicCfg != null) pikaComicCfg.isDarkPreset(useDarkTheme) else (resolvedDecorationSpec?.isDark ?: useDarkTheme)
+    val artworkChromeDark = if (pikaComicCfg != null) pikaComicCfg.isDarkPreset(useDarkTheme) else (effectiveAppDark || LocalAmbientDarkChrome.current.value)
     LaunchedEffect(artworkChromeDark, pikaComicBgArgb) {
         com.nexamusic.music.utils.setSystemBarAppearance(activity.window, artworkChromeDark)
         if (pikaComicBgArgb != null) {

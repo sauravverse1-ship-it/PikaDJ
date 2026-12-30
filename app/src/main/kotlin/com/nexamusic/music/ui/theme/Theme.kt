@@ -93,7 +93,7 @@ fun NexaMusicTheme(
     val (pikaComicEnabled) = rememberPreference(PikaComicThemeKey, defaultValue = false)
     val (rawComicConfig) = rememberPreference(PikaComicConfigKey, defaultValue = "")
     val comicConfig = remember(rawComicConfig) { ComicUniverseConfig.decode(rawComicConfig) }
-    val comicPalette = remember(comicConfig) { comicConfig.resolvePalette() }
+    val comicPalette = remember(comicConfig, darkTheme) { comicConfig.resolvePalette(darkTheme) }
     val comicAccent = remember(comicConfig) { comicConfig.effectiveAccent() }
 
     val decorationSpec = remember(decorationTheme, darkTheme, pureBlack, paperLightMode, themeColor, pikaComicEnabled) {
@@ -105,7 +105,7 @@ fun NexaMusicTheme(
             fallbackAccent = themeColor,
         )
     }
-    val effectiveDark = if (pikaComicEnabled) comicConfig.isDarkPreset() else (decorationSpec?.isDark ?: darkTheme)
+    val effectiveDark = if (pikaComicEnabled) comicConfig.isDarkPreset(darkTheme) else (decorationSpec?.isDark ?: darkTheme)
     val effectiveAccent = if (pikaComicEnabled) comicAccent else (decorationSpec?.accentColor ?: themeColor)
 
     // Keep iOS-style neutrals fixed when DEFAULT; override cleanly for Pika Comic or decoration themes.

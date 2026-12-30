@@ -267,3 +267,107 @@ suspend fun shareComicLyricPanel(
     }
     context.startActivity(Intent.createChooser(intent, "Share Lyric Panel"))
 }
+
+/**
+ * Generates a vertical `1080×1920` **9:16 Story Card PNG** ready for Instagram/WhatsApp Status:
+ * bold editorial masthead, framed artwork, BPM/FX badge, title/artist, top 2 lyric lines & barcode.
+ */
+suspend fun shareComicStoryCard(
+    context: Context,
+    title: String,
+    artist: String,
+    artworkUrl: String?,
+    palette: PikaComicPalette,
+    metaBadge: String = "PIKADJ • HI-FI",
+    lyricHighlight: String? = null,
+) {
+    val outFile = withContext(Dispatchers.IO) {
+        val w = 1080
+        val h = 1920
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.paper.toArgb() }
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.deepInk.toArgb() }
+        val acc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.red.toArgb() }
+        val grey = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.inkGrey.toArgb() }
+        val paperTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.paper.toArgb() }
+        val stroke = Paint(ink).apply { style = Paint.Style.STROKE; strokeWidth = 8f }
+
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bg)
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.ink.copy(alpha = 0.055f).toArgb() }
+        var yy = 32f
+        while (yy < h) {
+            var xx = if (((yy / 36f).toInt() and 1) == 0) 20f else 38f
+            while (xx < w) { c.drawCircle(xx, yy, 2.5f, dot); xx += 36f }
+            yy += 36f
+        }
+
+        // Top editorial masthead
+        val head = Paint(ink).apply { textSize = 50f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); letterSpacing = 0.08f }
+        c.drawText("PIKADJ PRESS", 68f, 152f, head)
+        val stamp = RectF(w - 370f, 102f, w - 68f, 166f)
+        c.drawRoundRect(stamp, 10f, 10f, acc)
+        c.drawRoundRect(stamp, 10f, 10f, Paint(stroke).apply { strokeWidth = 5f })
+        val stTxt = Paint(paperTxt).apply { textSize = 24f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); textAlign = Paint.Align.CENTER }
+        c.drawText(metaBadge.take(18), stamp.centerX(), stamp.centerY() + 9f, stTxt)
+        c.drawRect(68f, 198f, w - 68f, 206f, ink)
+
+        // Framed square artwork
+        val artRect = RectF(68f, 256f, w - 68f, 1200f)
+        c.drawRoundRect(RectF(artRect.left + 14f, artRect.top + 14f, artRect.right + 14f, artRect.bottom + 14f), 18f, 18f, ink)
+        val artBmp = runCatching {
+            if (!artworkUrl.isNullOrBlank()) {
+                ImageLoader(context).execute(
+                    ImageRequest.Builder(context).data(artworkUrl).allowHardware(false).size(960).build()
+                ).image?.toBitmap()
+            } else null
+        }.getOrNull()
+        if (artBmp != null) c.drawBitmap(artBmp, null, Rect(artRect.left.toInt(), artRect.top.toInt(), artRect.right.toInt(), artRect.bottom.toInt()), null)
+        else c.drawRect(artRect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.blue.toArgb() })
+        c.drawRect(artRect, stroke)
+
+        // Title & artist
+        val tPaint = Paint(ink).apply { textSize = 62f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+        c.drawText(title.uppercase().let { if (it.length > 20) it.take(19) + "…" else it }, 68f, 1320f, tPaint)
+        val aPaint = Paint(acc).apply { textSize = 44f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC) }
+        c.drawText(artist.take(30), 68f, 1388f, aPaint)
+
+        // Optional lyric pull-quote caption panel
+        if (!lyricHighlight.isNullOrBlank()) {
+            val lRect = RectF(68f, 1446f, w - 68f, 1608f)
+            c.drawRoundRect(RectF(lRect.left + 8f, lRect.top + 8f, lRect.right + 8f, lRect.bottom + 8f), 14f, 14f, ink)
+            c.drawRoundRect(lRect, 14f, 14f, bg)
+            c.drawRoundRect(lRect, 14f, 14f, Paint(stroke).apply { strokeWidth = 5f })
+            val lPaint = Paint(ink).apply { textSize = 36f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC) }
+            val trimmed = lyricHighlight.trim().let { if (it.length > 42) it.take(41) + "…" else it }
+            c.drawText("\"$trimmed\"", lRect.left + 32f, lRect.centerY() + 12f, lPaint)
+        }
+
+        // Bottom rule + barcode
+        c.drawRect(68f, 1690f, w - 68f, 1696f, ink)
+        val foot = Paint(grey).apply { textSize = 24f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); letterSpacing = 0.08f }
+        c.drawText("NOW SPINNING • COMIC UNIVERSE 4.0", 68f, 1756f, foot)
+        c.drawText("PIKADJ AUDIO EDITION", 68f, 1796f, foot)
+        var bx = w - 270f
+        intArrayOf(4, 2, 6, 3, 2, 5, 3, 4, 2, 2, 6, 4, 3, 2, 5, 2, 3, 6, 2, 4).forEachIndexed { i, bw ->
+            val px = bw * 2f
+            if (i % 2 == 0) c.drawRect(bx, 1726f, bx + px, 1806f, ink)
+            bx += px + 4f
+        }
+
+        val dir = File(context.cacheDir, "comic_cards").apply { mkdirs() }
+        val file = File(dir, "pikadj_story_card.png")
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+        bmp.recycle()
+        file
+    }
+
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", outFile)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TEXT, "$title — $artist (via PikaDJ)")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share Story Card"))
+}

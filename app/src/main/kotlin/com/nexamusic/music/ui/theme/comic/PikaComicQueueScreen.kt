@@ -1,5 +1,7 @@
 package com.nexamusic.music.ui.theme.comic
 
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -71,6 +73,7 @@ fun PikaComicQueueScreen(
 ) {
     val config = LocalComicConfig.current
     val palette = LocalPikaComicPalette.current
+    val context = LocalContext.current
     val player = playerConnection.player
 
     var version by remember { mutableIntStateOf(0) }
@@ -137,6 +140,30 @@ fun PikaComicQueueScreen(
                         fontStyle = config.secondaryFont.defaultStyle(),
                         fontSize = 13.5.sp,
                         color = palette.inkGrey,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.red)
+                        .border(1.5.dp, palette.deepInk, RoundedCornerShape(6.dp))
+                        .clickable {
+                            val moved = playerConnection.djRemixController.sortQueueHarmonically()
+                            Toast.makeText(
+                                context,
+                                if (moved > 0) "Harmonic order applied ($moved reordered)" else "Queue already sorted or analyzing BPM",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = "AUTO-MIX",
+                        fontFamily = PikaComicTokens.BodyFont,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.6.sp,
+                        color = palette.paper,
                     )
                 }
                 ComicCircularControl(

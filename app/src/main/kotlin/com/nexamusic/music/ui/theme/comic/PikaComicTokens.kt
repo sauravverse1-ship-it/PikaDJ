@@ -350,25 +350,37 @@ data class ComicUniverseConfig(
     val seekbarStyle: ComicSeekbarStyle = ComicSeekbarStyle.MANGA_WAVEFORM,
     val showLyricRibbon: Boolean = true,
     val cmykFlashEnabled: Boolean = true,
+    val autoDayNight: Boolean = false,
+    val dayPreset: ComicPreset = ComicPreset.CLASSIC_RED,
+    val nightPreset: ComicPreset = ComicPreset.MIDNIGHT_INK,
+    val showSpectrumVisualizer: Boolean = true,
+    val playerTextureScale: Float = 1.0f,
+    val libraryTextureScale: Float = 0.7f,
+    val lyricsTextureScale: Float = 0.5f,
 ) {
-    fun isDarkPreset(): Boolean = preset.isDark
+    /** Resolves active preset respecting optional Auto Day/Night switching. */
+    fun effectivePreset(systemDark: Boolean): ComicPreset =
+        if (autoDayNight) (if (systemDark) nightPreset else dayPreset) else preset
 
-    fun resolvePalette(): PikaComicPalette {
-        val accent = if (customAccentArgb != 0) Color(customAccentArgb) else preset.accent
-        val usePresetPaper = preset.isDark || bgStyle == preset.bgStyle
+    fun isDarkPreset(systemDark: Boolean = false): Boolean = effectivePreset(systemDark).isDark
+
+    fun resolvePalette(systemDark: Boolean = false): PikaComicPalette {
+        val activePreset = effectivePreset(systemDark)
+        val accent = if (customAccentArgb != 0) Color(customAccentArgb) else activePreset.accent
+        val usePresetPaper = activePreset.isDark || bgStyle == activePreset.bgStyle
         return PikaComicPalette(
-            paper = if (usePresetPaper) preset.paper else bgStyle.paperColor,
-            vintagePaper = if (usePresetPaper) preset.vintagePaper else bgStyle.vintageColor,
-            cream = if (usePresetPaper) preset.cream else bgStyle.creamColor,
-            ink = preset.ink,
-            deepInk = preset.deepInk,
+            paper = if (usePresetPaper) activePreset.paper else bgStyle.paperColor,
+            vintagePaper = if (usePresetPaper) activePreset.vintagePaper else bgStyle.vintageColor,
+            cream = if (usePresetPaper) activePreset.cream else bgStyle.creamColor,
+            ink = activePreset.ink,
+            deepInk = activePreset.deepInk,
             red = accent,
-            crimson = preset.darkAccent,
-            blue = preset.secondary,
-            electricBlue = preset.secondary.copy(alpha = 0.85f),
+            crimson = activePreset.darkAccent,
+            blue = activePreset.secondary,
+            electricBlue = activePreset.secondary.copy(alpha = 0.85f),
             violet = Color(0xFF59416D),
-            paperGrey = preset.paperGrey,
-            inkGrey = preset.inkGrey,
+            paperGrey = activePreset.paperGrey,
+            inkGrey = activePreset.inkGrey,
             beige = PikaComicTokens.MutedBeige,
         )
     }
@@ -400,18 +412,25 @@ data class ComicUniverseConfig(
             put("seek", seekbarStyle.name)
             put("ribbon", showLyricRibbon)
             put("cmyk", cmykFlashEnabled)
+            put("autoDN", autoDayNight)
+            put("dayP", dayPreset.name)
+            put("nightP", nightPreset.name)
+            put("spec", showSpectrumVisualizer)
+            put("ptex", playerTextureScale.toDouble())
+            put("ltex", libraryTextureScale.toDouble())
+            put("ytex", lyricsTextureScale.toDouble())
         }.toString()
     }.getOrDefault("")
 
     fun exportCode(): String = runCatching {
-        "PIKA3:" + Base64.encodeToString(encode().toByteArray(Charsets.UTF_8), Base64.NO_WRAP or Base64.URL_SAFE)
+        "PIKA4:" + Base64.encodeToString(encode().toByteArray(Charsets.UTF_8), Base64.NO_WRAP or Base64.URL_SAFE)
     }.getOrDefault("")
 
     companion object {
         val Default = ComicUniverseConfig()
 
         fun importCode(code: String): ComicUniverseConfig? {
-            val cleaned = code.trim().removePrefix("PIKA3:")
+            val cleaned = code.trim().removePrefix("PIKA4:").removePrefix("PIKA3:")
             if (cleaned.isBlank()) return null
             return runCatching {
                 val json = String(Base64.decode(cleaned, Base64.NO_WRAP or Base64.URL_SAFE), Charsets.UTF_8)
@@ -445,6 +464,13 @@ data class ComicUniverseConfig(
                     seekbarStyle = runCatching { ComicSeekbarStyle.valueOf(o.optString("seek")) }.getOrDefault(ComicSeekbarStyle.MANGA_WAVEFORM),
                     showLyricRibbon = o.optBoolean("ribbon", true),
                     cmykFlashEnabled = o.optBoolean("cmyk", true),
+                    autoDayNight = o.optBoolean("autoDN", false),
+                    dayPreset = runCatching { ComicPreset.valueOf(o.optString("dayP")) }.getOrDefault(ComicPreset.CLASSIC_RED),
+                    nightPreset = runCatching { ComicPreset.valueOf(o.optString("nightP")) }.getOrDefault(ComicPreset.MIDNIGHT_INK),
+                    showSpectrumVisualizer = o.optBoolean("spec", true),
+                    playerTextureScale = o.optDouble("ptex", 1.0).toFloat().coerceIn(0f, 1f),
+                    libraryTextureScale = o.optDouble("ltex", 0.7).toFloat().coerceIn(0f, 1f),
+                    lyricsTextureScale = o.optDouble("ytex", 0.5).toFloat().coerceIn(0f, 1f),
                 )
             }.getOrDefault(Default)
         }

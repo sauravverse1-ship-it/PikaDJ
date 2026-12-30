@@ -119,7 +119,7 @@ fun PikaComicStudioScreen(navController: NavController) {
                         iconSize = 20.dp,
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        ComicLabel(text = "COMIC UNIVERSE 3.0", backgroundColor = draftAccent, rotationDegrees = -1f)
+                        ComicLabel(text = "COMIC UNIVERSE 4.0", backgroundColor = draftAccent, rotationDegrees = -1f)
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "CUSTOMIZATION STUDIO",
@@ -343,7 +343,29 @@ fun PikaComicStudioScreen(navController: NavController) {
                         }
                         Spacer(Modifier.height(4.dp))
                         StudioToggleRow("Live Synced Lyric Ribbon", draft.showLyricRibbon) { draft = draft.copy(showLyricRibbon = it) }
+                        StudioToggleRow("Comic Spectrum Visualizer", draft.showSpectrumVisualizer) { draft = draft.copy(showSpectrumVisualizer = it) }
                         StudioToggleRow("CMYK Flash on Skip / Like", draft.cmykFlashEnabled) { draft = draft.copy(cmykFlashEnabled = it) }
+                        StudioToggleRow("Auto Day / Night Preset", draft.autoDayNight) { draft = draft.copy(autoDayNight = it) }
+                        if (draft.autoDayNight) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("Day Preset", fontFamily = PikaComicTokens.BodyFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = draftPalette.ink)
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ComicPreset.entries.filter { !it.isDark }.forEach { p ->
+                                    StudioChip(p.displayName, selected = draft.dayPreset == p) { draft = draft.copy(dayPreset = p) }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text("Night Preset", fontFamily = PikaComicTokens.BodyFont, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = draftPalette.ink)
+                            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ComicPreset.entries.filter { it.isDark }.forEach { p ->
+                                    StudioChip(p.displayName, selected = draft.nightPreset == p) { draft = draft.copy(nightPreset = p) }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        StudioSliderRow("Player Texture Scale", draft.playerTextureScale) { draft = draft.copy(playerTextureScale = it) }
+                        StudioSliderRow("Library Texture Scale", draft.libraryTextureScale) { draft = draft.copy(libraryTextureScale = it) }
+                        StudioSliderRow("Lyrics Texture Scale", draft.lyricsTextureScale) { draft = draft.copy(lyricsTextureScale = it) }
                         Spacer(Modifier.height(4.dp))
                         Text("Animation Intensity", fontFamily = PikaComicTokens.BodyFont, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = draftPalette.ink)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -383,7 +405,7 @@ fun PikaComicStudioScreen(navController: NavController) {
                                             draft = imported
                                             Toast.makeText(context, "Theme imported!", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            Toast.makeText(context, "No valid PIKA3 code in clipboard", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "No valid PIKA4 / PIKA3 code in clipboard", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                     .padding(vertical = 8.dp),

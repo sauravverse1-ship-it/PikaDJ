@@ -438,6 +438,21 @@ fun PikaComicLyricsScreen(
                                     )
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    // Smooth karaoke ink-wipe highlight behind the active synced line
+                                    if (isSynced && index == activeIndex) {
+                                        val nextTime = parsedLines.getOrNull(index + 1)?.time ?: (entry.time + 4000L)
+                                        val span = (nextTime - entry.time).coerceAtLeast(800L).toFloat()
+                                        val wipe = ((positionMs - entry.time).toFloat() / span).coerceIn(0f, 1f)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(wipe.coerceAtLeast(0.08f))
+                                                .height(2.4.dp)
+                                                .background(
+                                                    if (bubbleMode) palette.paper.copy(alpha = 0.85f) else palette.red.copy(alpha = 0.72f),
+                                                    RoundedCornerShape(1.5.dp),
+                                                )
+                                        )
+                                    }
                                     Text(
                                         text = entry.text,
                                         fontFamily = if (isActiveLine) config.displayFont.toFontFamily() else PikaComicTokens.BodyFont,

@@ -671,6 +671,8 @@
     <string name="app_icon_emerald">Emerald</string>
     <string name="app_icon_gold">Royal Gold</string>
     <string name="app_icon_comic">Comic 2.0</string>
+    <string name="widget_comic_title">PikaDJ Comic 4.0</string>
+    <string name="widget_comic_desc">Graphic-novel styled Now Spinning home screen card</string>
     <string name="app_icon_azure">Azure</string>
     <string name="app_icon_sky">Sky</string>
     <string name="app_icon_teal">Teal</string>
