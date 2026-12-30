@@ -364,32 +364,61 @@ private fun PlayerV2Content(
         !isPreviewOnly &&
         auxiliaryPageState == null
     ) {
+        val isRonin = com.nexamusic.music.ui.theme.comic.LocalPikaRoninEnabled.current
         if (playerState == PlayerInternalState.COVER) {
-            com.nexamusic.music.ui.theme.comic.PikaComicPlayer(
-                mediaMetadata = mediaMetadata!!,
-                playerConnection = playerConnection,
-                state = state,
-                navController = navController,
-                isLiked = currentSong?.song?.liked == true,
-                isPlaying = isPlaying,
-                onOpenLyrics = { playerState = PlayerInternalState.LYRICS },
-                onOpenQueue = { playerState = PlayerInternalState.QUEUE },
-                lyricsEntity = currentLyrics,
-                canvasController = canvasVideo,
-                hasCanvasVideo = !state.isCollapsed && canvasVideo.hasRenderedCanvasFrame,
-                modifier = modifier,
-            )
+            if (isRonin) {
+                com.nexamusic.music.ui.theme.comic.PikaRoninPlayer(
+                    mediaMetadata = mediaMetadata!!,
+                    playerConnection = playerConnection,
+                    state = state,
+                    navController = navController,
+                    isLiked = currentSong?.song?.liked == true,
+                    isPlaying = isPlaying,
+                    onOpenLyrics = { playerState = PlayerInternalState.LYRICS },
+                    onOpenQueue = { playerState = PlayerInternalState.QUEUE },
+                    lyricsEntity = currentLyrics,
+                    canvasController = canvasVideo,
+                    hasCanvasVideo = !state.isCollapsed && canvasVideo.hasRenderedCanvasFrame,
+                    modifier = modifier,
+                )
+            } else {
+                com.nexamusic.music.ui.theme.comic.PikaComicPlayer(
+                    mediaMetadata = mediaMetadata!!,
+                    playerConnection = playerConnection,
+                    state = state,
+                    navController = navController,
+                    isLiked = currentSong?.song?.liked == true,
+                    isPlaying = isPlaying,
+                    onOpenLyrics = { playerState = PlayerInternalState.LYRICS },
+                    onOpenQueue = { playerState = PlayerInternalState.QUEUE },
+                    lyricsEntity = currentLyrics,
+                    canvasController = canvasVideo,
+                    hasCanvasVideo = !state.isCollapsed && canvasVideo.hasRenderedCanvasFrame,
+                    modifier = modifier,
+                )
+            }
             return
         }
         if (playerState == PlayerInternalState.LYRICS) {
-            com.nexamusic.music.ui.theme.comic.PikaComicLyricsScreen(
-                mediaMetadata = mediaMetadata!!,
-                lyricsEntity = currentLyrics,
-                playerConnection = playerConnection,
-                isPlaying = isPlaying,
-                onClose = { playerState = PlayerInternalState.COVER },
-                modifier = modifier,
-            )
+            if (isRonin) {
+                com.nexamusic.music.ui.theme.comic.PikaRoninLyricsScreen(
+                    mediaMetadata = mediaMetadata!!,
+                    lyricsEntity = currentLyrics,
+                    playerConnection = playerConnection,
+                    isPlaying = isPlaying,
+                    onClose = { playerState = PlayerInternalState.COVER },
+                    modifier = modifier,
+                )
+            } else {
+                com.nexamusic.music.ui.theme.comic.PikaComicLyricsScreen(
+                    mediaMetadata = mediaMetadata!!,
+                    lyricsEntity = currentLyrics,
+                    playerConnection = playerConnection,
+                    isPlaying = isPlaying,
+                    onClose = { playerState = PlayerInternalState.COVER },
+                    modifier = modifier,
+                )
+            }
             return
         }
         if (playerState == PlayerInternalState.QUEUE) {

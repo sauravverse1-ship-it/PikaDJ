@@ -494,8 +494,41 @@ data class PikaComicPalette(
     val beige: Color = PikaComicTokens.MutedBeige,
 )
 
-/** True everywhere inside the app while **Pika Comic — Universal Edition** is active. */
+/** True everywhere inside the app while **Pika Comic — Universal Edition** OR **Ronin Blade** is active. */
 val LocalPikaComicEnabled = compositionLocalOf { false }
+
+/** True specifically when the 2nd exclusive Special Theme (**Ronin Blade — Universal Edition**) is active. */
+val LocalPikaRoninEnabled = compositionLocalOf { false }
+
+/** Dedicated Obsidian Lacquer, Blood Crimson & Antique Gold palette for **Ronin Blade**. */
+object RoninBladeColors {
+    val Obsidian = Color(0xFF090607)
+    val DeepLacquer = Color(0xFF120A0B)
+    val EmberCard = Color(0xFF1B0F11)
+    val BloodCrimson = Color(0xFFD61F2C)
+    val SoftCrimson = Color(0xFFEF5350)
+    val DeepCrimson = Color(0xFF7A1119)
+    val AntiqueGold = Color(0xFFC9A45C)
+    val BoneIvory = Color(0xFFF4ECE4)
+    val MutedAsh = Color(0xFF8F827B)
+    val Divider = Color(0xFF3A2426)
+
+    fun toComicPalette(accentOverride: Color? = null): PikaComicPalette = PikaComicPalette(
+        paper = Obsidian,
+        vintagePaper = DeepLacquer,
+        cream = EmberCard,
+        ink = BoneIvory,
+        deepInk = AntiqueGold,
+        red = accentOverride ?: BloodCrimson,
+        crimson = DeepCrimson,
+        blue = AntiqueGold,
+        electricBlue = SoftCrimson,
+        violet = Color(0xFF6B2D3C),
+        paperGrey = Divider,
+        inkGrey = MutedAsh,
+        beige = Color(0xFF5A4535),
+    )
+}
 
 /** Active Pika Comic palette tokens (updates live from preset + custom accent + paper style). */
 val LocalPikaComicPalette = compositionLocalOf { PikaComicPalette() }

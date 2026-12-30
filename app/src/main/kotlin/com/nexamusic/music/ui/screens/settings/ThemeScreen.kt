@@ -87,8 +87,10 @@ import com.nexamusic.music.constants.PaperLightModeKey
 import com.nexamusic.music.constants.PaperTextureStyleKey
 import com.nexamusic.music.constants.PikaComicPreviousDarkModeKey
 import com.nexamusic.music.constants.PikaComicThemeKey
+import com.nexamusic.music.constants.PikaRoninThemeKey
 import com.nexamusic.music.constants.PureBlackKey
 import com.nexamusic.music.ui.theme.comic.PikaComicThemeCard
+import com.nexamusic.music.ui.theme.comic.PikaRoninThemeCard
 import com.nexamusic.music.constants.SelectedFontKey
 import com.nexamusic.music.constants.SelectedThemeColorKey
 import com.nexamusic.music.ui.ios.compat.AppTheme
@@ -252,6 +254,7 @@ fun PortraitThemeLayout(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val (pikaComicEnabled, onPikaComicEnabledChange) = rememberPreference(PikaComicThemeKey, false)
+        val (pikaRoninEnabled, onPikaRoninEnabledChange) = rememberPreference(PikaRoninThemeKey, false)
         val (prevDarkMode, onPrevDarkModeChange) = rememberPreference(PikaComicPreviousDarkModeKey, "")
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -261,9 +264,30 @@ fun PortraitThemeLayout(
             onToggle = { next ->
                 if (next) {
                     onPrevDarkModeChange(darkMode.name)
+                    onPikaRoninEnabledChange(false)
                     onPikaComicEnabledChange(true)
                 } else {
                     onPikaComicEnabledChange(false)
+                    runCatching {
+                        if (prevDarkMode.isNotBlank()) onDarkModeChange(DarkMode.valueOf(prevDarkMode))
+                    }
+                }
+            },
+            onOpenStudio = onOpenComicStudio,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PikaRoninThemeCard(
+            enabled = pikaRoninEnabled,
+            onToggle = { next ->
+                if (next) {
+                    onPrevDarkModeChange(darkMode.name)
+                    onPikaComicEnabledChange(false)
+                    onPikaRoninEnabledChange(true)
+                } else {
+                    onPikaRoninEnabledChange(false)
                     runCatching {
                         if (prevDarkMode.isNotBlank()) onDarkModeChange(DarkMode.valueOf(prevDarkMode))
                     }
@@ -801,15 +825,34 @@ fun LandscapeThemeLayout(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val (pikaComicEnabled, onPikaComicEnabledChange) = rememberPreference(PikaComicThemeKey, false)
+            val (pikaRoninEnabled, onPikaRoninEnabledChange) = rememberPreference(PikaRoninThemeKey, false)
             val (prevDarkMode, onPrevDarkModeChange) = rememberPreference(PikaComicPreviousDarkModeKey, "")
             PikaComicThemeCard(
                 enabled = pikaComicEnabled,
                 onToggle = { next ->
                     if (next) {
                         onPrevDarkModeChange(darkMode.name)
+                        onPikaRoninEnabledChange(false)
                         onPikaComicEnabledChange(true)
                     } else {
                         onPikaComicEnabledChange(false)
+                        runCatching {
+                            if (prevDarkMode.isNotBlank()) onDarkModeChange(DarkMode.valueOf(prevDarkMode))
+                        }
+                    }
+                },
+                onOpenStudio = onOpenComicStudio,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            PikaRoninThemeCard(
+                enabled = pikaRoninEnabled,
+                onToggle = { next ->
+                    if (next) {
+                        onPrevDarkModeChange(darkMode.name)
+                        onPikaComicEnabledChange(false)
+                        onPikaRoninEnabledChange(true)
+                    } else {
+                        onPikaRoninEnabledChange(false)
                         runCatching {
                             if (prevDarkMode.isNotBlank()) onDarkModeChange(DarkMode.valueOf(prevDarkMode))
                         }

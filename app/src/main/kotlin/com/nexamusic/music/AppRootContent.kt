@@ -298,16 +298,29 @@ internal fun AppRootContent(
     }
 
     val (pikaComicEnabledRoot) = rememberPreference(com.nexamusic.music.constants.PikaComicThemeKey, defaultValue = false)
+    val (pikaRoninEnabledRoot) = rememberPreference(com.nexamusic.music.constants.PikaRoninThemeKey, defaultValue = false)
     val (pikaComicConfigRaw) = rememberPreference(com.nexamusic.music.constants.PikaComicConfigKey, defaultValue = "")
     val pikaComicCfg = remember(pikaComicEnabledRoot, pikaComicConfigRaw) {
         if (pikaComicEnabledRoot) com.nexamusic.music.ui.theme.comic.ComicUniverseConfig.decode(pikaComicConfigRaw)
         else null
     }
-    val pikaComicBgArgb = remember(pikaComicCfg, useDarkTheme) {
-        pikaComicCfg?.resolvePalette(useDarkTheme)?.paper?.toArgb()
+    val pikaComicBgArgb = remember(pikaComicCfg, pikaRoninEnabledRoot, useDarkTheme) {
+        when {
+            pikaRoninEnabledRoot -> com.nexamusic.music.ui.theme.comic.RoninBladeColors.Obsidian.toArgb()
+            pikaComicCfg != null -> pikaComicCfg.resolvePalette(useDarkTheme).paper.toArgb()
+            else -> null
+        }
     }
-    val effectiveAppDark = if (pikaComicCfg != null) pikaComicCfg.isDarkPreset(useDarkTheme) else (resolvedDecorationSpec?.isDark ?: useDarkTheme)
-    val artworkChromeDark = if (pikaComicCfg != null) pikaComicCfg.isDarkPreset(useDarkTheme) else (effectiveAppDark || LocalAmbientDarkChrome.current.value)
+    val effectiveAppDark = when {
+        pikaRoninEnabledRoot -> true
+        pikaComicCfg != null -> pikaComicCfg.isDarkPreset(useDarkTheme)
+        else -> (resolvedDecorationSpec?.isDark ?: useDarkTheme)
+    }
+    val artworkChromeDark = when {
+        pikaRoninEnabledRoot -> true
+        pikaComicCfg != null -> pikaComicCfg.isDarkPreset(useDarkTheme)
+        else -> (effectiveAppDark || LocalAmbientDarkChrome.current.value)
+    }
     LaunchedEffect(artworkChromeDark, pikaComicBgArgb) {
         com.nexamusic.music.utils.setSystemBarAppearance(activity.window, artworkChromeDark)
         if (pikaComicBgArgb != null) {

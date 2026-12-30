@@ -29,6 +29,9 @@ import com.nexamusic.music.constants.AppFont
 import com.nexamusic.music.constants.AppTextColorKey
 import com.nexamusic.music.constants.PikaComicConfigKey
 import com.nexamusic.music.constants.PikaComicThemeKey
+import com.nexamusic.music.constants.PikaRoninThemeKey
+import com.nexamusic.music.ui.theme.comic.LocalPikaRoninEnabled
+import com.nexamusic.music.ui.theme.comic.RoninBladeColors
 import com.nexamusic.music.constants.SelectedFontKey
 import com.nexamusic.music.ui.theme.comic.ComicUniverseConfig
 import com.nexamusic.music.ui.theme.comic.LocalComicConfig
@@ -90,11 +93,17 @@ fun NexaMusicTheme(
     decorationIntensity: DecorationIntensity = DecorationIntensity.BALANCED,
     content: @Composable () -> Unit,
 ) {
-    val (pikaComicEnabled) = rememberPreference(PikaComicThemeKey, defaultValue = false)
+    val (pikaComicEnabledRaw) = rememberPreference(PikaComicThemeKey, defaultValue = false)
+    val (pikaRoninEnabled) = rememberPreference(PikaRoninThemeKey, defaultValue = false)
+    val pikaComicEnabled = pikaComicEnabledRaw || pikaRoninEnabled
     val (rawComicConfig) = rememberPreference(PikaComicConfigKey, defaultValue = "")
     val comicConfig = remember(rawComicConfig) { ComicUniverseConfig.decode(rawComicConfig) }
-    val comicPalette = remember(comicConfig, darkTheme) { comicConfig.resolvePalette(darkTheme) }
-    val comicAccent = remember(comicConfig) { comicConfig.effectiveAccent() }
+    val comicPalette = remember(comicConfig, darkTheme, pikaRoninEnabled) {
+        if (pikaRoninEnabled) RoninBladeColors.toComicPalette() else comicConfig.resolvePalette(darkTheme)
+    }
+    val comicAccent = remember(comicConfig, pikaRoninEnabled) {
+        if (pikaRoninEnabled) RoninBladeColors.BloodCrimson else comicConfig.effectiveAccent()
+    }
 
     val decorationSpec = remember(decorationTheme, darkTheme, pureBlack, paperLightMode, themeColor, pikaComicEnabled) {
         if (pikaComicEnabled) null
@@ -105,7 +114,7 @@ fun NexaMusicTheme(
             fallbackAccent = themeColor,
         )
     }
-    val effectiveDark = if (pikaComicEnabled) comicConfig.isDarkPreset(darkTheme) else (decorationSpec?.isDark ?: darkTheme)
+    val effectiveDark = if (pikaRoninEnabled) true else if (pikaComicEnabled) comicConfig.isDarkPreset(darkTheme) else (decorationSpec?.isDark ?: darkTheme)
     val effectiveAccent = if (pikaComicEnabled) comicAccent else (decorationSpec?.accentColor ?: themeColor)
 
     // Keep iOS-style neutrals fixed when DEFAULT; override cleanly for Pika Comic or decoration themes.
@@ -159,6 +168,7 @@ fun NexaMusicTheme(
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPikaComicEnabled provides pikaComicEnabled,
+        LocalPikaRoninEnabled provides pikaRoninEnabled,
         LocalComicConfig provides comicConfig,
         LocalPikaComicPalette provides comicPalette,
         LocalAccentColor provides effectiveAccent,
