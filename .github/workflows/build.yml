@@ -22,22 +22,22 @@ jobs:
     name: Build PikaDJ Universal APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Set Up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Restore persistent debug signing key
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.android/debug.keystore
           key: pikadj-persistent-debug-keystore-v1
@@ -105,7 +105,7 @@ jobs:
           cp app/build/outputs/apk/universalGms/release/*.apk "pikadj-${VERSION_NAME}-origin-island.apk"
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pikadj-${{ steps.version.outputs.version_name }}
           path: |
